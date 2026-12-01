@@ -209,6 +209,10 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
   const [clip,setClip]=useState<string|null>(null);
   const [selectedAnswer,setSelectedAnswer]=useState<string|null>(null);
   const clipPlayer=useRef<HTMLAudioElement>(null);
+  // Pre-recorded "Correct!" sound, played instead of the robot voice.
+  const correctSfx=useRef<HTMLAudioElement|null>(null);
+  // Overrides what the text-to-speech says for one specific on-screen message.
+  const [speakOverride,setSpeakOverride]=useState<{message:string;speak:string}|null>(null);
   const [issued,setIssued]=useState<ReadingCheckpoint|null>(null);
   const [loadingCheck,setLoadingCheck]=useState(checkpoint&&!sandbox&&!localMode);
   const [roundNumber,setRoundNumber]=useState(0);
@@ -240,6 +244,25 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
   const recorder=useCvcRecorder(sandbox||localMode?undefined:practice);
   const sound=useBridgeAudio('/audio/stage3');
   useEffect(()=>{live.current=true;return()=>{live.current=false;request.current?.abort();recorder.stop();sound.stop();};},[]);
+  // Load the "Correct!" wav once. File lives at public/audio/correct.wav
+  useEffect(()=>{
+    const audio=new Audio('/audio/milo-voice/correct.wav');
+    audio.preload='auto';
+    correctSfx.current=audio;
+    return()=>{audio.pause();correctSfx.current=null;};
+  },[]);
+  // Resolves when the clip finishes (or fails), so the spoken follow-up can start after it.
+  function playCorrect():Promise<void> {
+    return new Promise(resolve=>{
+      const audio=correctSfx.current;
+      if(!audio){resolve();return;}
+      const finish=()=>{audio.removeEventListener('ended',finish);audio.removeEventListener('error',finish);resolve();};
+      audio.addEventListener('ended',finish);
+      audio.addEventListener('error',finish);
+      audio.currentTime=0;
+      playOnSpeaker(audio).catch(finish);
+    });
+  }
   useEffect(()=>{
     if(!checkpoint||sandbox||localMode)return;
     const controller=new AbortController();setLoadingCheck(true);setIssued(null);
@@ -345,7 +368,14 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
     const correct=value===active.word;
     save(correct?'correct':'incorrect',value,kind);
     setSelectedAnswer(value);
-    if(correct){markCorrect();setMessage(`Correct! You found ${active.word}.`);}
+   if(correct){
+  markCorrect();
+  const msg=`Correct!`;
+  setMessage(msg);
+  setSpeakOverride({message:msg,speak:''});  // no robot voice for this text
+  sound.stop();
+  void playCorrect();                        // plays correct.wav
+}
     else {if(active.kind!=='build')setTried(list=>[...list,active.kind==='repair'||active.kind==='change'?value[active.missing]:value]);markIncorrect(`Not quite. ${value} is not the answer.`);if(kind==='construction')setPlaced([]);}
   }
   async function answerMeaning(value:string) {
@@ -376,7 +406,14 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
     if(inFlight.current||done)return;
     if(previewMode){setMessage('Sign in to check your voice. You can still explore the practice games here.');return;}
     if(misses>0)track('retry');
-    inFlight.current=true;setBusy(true);setMessage('Getting your microphone ready...');sound.stop();
+    inFlight.current=true;setBusy(true);sound.stop();
+const prep='Getting your microphone ready...';
+setMessage(prep);
+setSpeakOverride({message:prep,speak:''});   // MiloSays stays quiet; we narrate it ourselves below
+try{
+  await sound.narrateText({file:'',text:'Getting your microphone ready'});   // waits until the narration ends
+}catch{/* if the audio fails or is interrupted, carry on to the mic */}
+if(!live.current)return;
     let captured=false;
     try {
       const blob=await recorder.capture(setSeconds,async()=>{if(live.current){setRecording(true);setMessage(lanternPractice?'Speak now. Milo is listening.':'Milo is listening...');}});
@@ -414,7 +451,16 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
         markCorrect();
         setSpokenStations(words=>chapter.id==='lanterns'?addLitLantern(words,active.word,result.status):chapter.id==='market'?addStockedLabel(words,active.word,result.status):chapter.id==='garden'?addBloomedWord(words,active.word,result.status):chapter.id==='bridge'?addRaisedPlank(words,active.word,result.status):chapter.id==='hall'?addTransformedWord(words,active.word,result.status):chapter.id==='keys'?addUnlockedWord(words,active.word,result.status):chapter.id==='library'?addRestoredStory(words,active.word,result.status):chapter.id==='tower'?addAwakenedVowelWord(words,active.word,result.status):chapter.id==='crown'?addRestoredCrownWord(words,active.word,result.status):addSpokenStation(words,active.word,result.status));
         const progressMessage=chapter.id==='gate'?' The train is moving.':chapter.id==='lanterns'?' A word lantern is glowing.':chapter.id==='market'?' A market stall is stocked.':chapter.id==='garden'?' A garden word is blooming.':chapter.id==='bridge'?' A drawbridge plank is in place.':chapter.id==='hall'?' A word rune is glowing.':chapter.id==='keys'?' A word lock is open.':chapter.id==='library'?' A royal book is restored.':chapter.id==='tower'?' A tower window is shining.':chapter.id==='crown'?' A crown jewel is shining.':'';
-        setMessage(`Correct! Milo heard “${active.word}”.${usedDeviceFallback?' Saved on this device while online checkpoint storage is unavailable.':progressMessage}`);
+        const tail=(usedDeviceFallback?' Saved on this device while online checkpoint storage is unavailable.':progressMessage).trim();
+        const correctMessage=`Correct!. ${tail?' '+tail:''}`;
+        const item=audioItem.current;
+        setMessage(correctMessage);
+        setSpeakOverride({message:correctMessage,speak:''});   // silent while the wav plays
+        sound.stop();
+        // Recorded "Correct!" first, then Milo speaks only the follow-up line ("The train is moving.")
+        void playCorrect().then(()=>{
+          if(live.current&&item===audioItem.current&&tail)setSpeakOverride({message:correctMessage,speak:tail});
+        });
       }
       else if(result.status==='different')markIncorrect(`Let's try “${active.word}” again in a moment.`);
       else if(lanternPractice){
@@ -494,7 +540,7 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
     <header ref={heading} className="reading-heading"><button className="reading-icon activity-back-button" onClick={leaveRound} aria-label="Back to journey" title="Back to journey"><ArrowLeft/></button><div><p className="reading-eyebrow">{checkpoint?'Word checkpoint':'Practice adventure'}</p><h1>{chapter.title}</h1></div><span>{complete?tasks.length:index+1} / {tasks.length}</span></header>
     <div className={`reading-round-progress ${remediation?'is-returning':''}`} role="progressbar" aria-label={remediation?'Practice-again progress':'Challenge progress'} aria-valuemin={0} aria-valuemax={tasks.length} aria-valuenow={complete?tasks.length:index+(done?1:0)}><span style={{width:`${Math.max(4,((complete?tasks.length:index+(done?1:0))/tasks.length)*100)}%`}}/></div>
     {complete?<ReadingCompletion chapter={chapter} checkpoint={checkpoint} pass={Boolean(pass)} reviewMode={Boolean(reviewMode)} successes={successes} originalTaskCount={originalTaskCount} correctedCount={correctedCount} unassessed={unassessed} spokenStations={spokenStations} words={[...new Set(tasks.filter(task=>task.kind==='read').map(task=>task.word))]} onPractice={onPractice} onRestart={restartRound} onReturn={()=>onComplete(Boolean(pass),checkpointFallback)}/>:<>
-      <div className="reading-narration"><CharacterCompanion state={recording?'listening':sound.isPlaying?'speaking':answerState==='correct'?'celebrating':answerState==='incorrect'||misses>0?'encouraging':'idle'} size={90}/><div><span>{remediation?'Milo brought this one back':'Milo says'}</span><h2>{roundPrompt}</h2><MiloSays text={message||'Take your time. There is no timer to beat.'} speak={message?message:`${roundPrompt} Take your time. There is no timer to beat.`}/></div></div>
+      <div className="reading-narration"><CharacterCompanion state={recording?'listening':sound.isPlaying?'speaking':answerState==='correct'?'celebrating':answerState==='incorrect'||misses>0?'encouraging':'idle'} size={90}/><div><span>{remediation?'Milo brought this one back':'Milo says'}</span><h2>{roundPrompt}</h2><MiloSays text={message||'Take your time. There is no timer to beat.'} speak={speakOverride&&message===speakOverride.message?speakOverride.speak:(message?message:`${roundPrompt} Take your time. There is no timer to beat.`)}/></div></div>
       <section className={`reading-play reading-play--${active.kind} ${done?'reading-play--solved':''}`}>
         <ActivityScene/>
         {lanternPractice&&!done&&(active.kind==='build'||active.kind==='read')&&<button className="reading-secondary lantern-word-audio" disabled={busy||sound.isPlaying} onClick={()=>void hear()}><Volume2 aria-hidden="true"/>Hear the word</button>}
