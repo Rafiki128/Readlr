@@ -6,6 +6,7 @@ import { useEvidenceSync } from "./hooks/useEvidenceSync";
 import { useLearnerCurriculumState } from "./hooks/useLearnerCurriculumState";
 import { curriculumUnlocks, hasBookOneOverride } from "../hooks/learnerCurriculumState";
 import { loadDevelopmentReadingProgress, loadLearnerReadingProgress } from "../hooks/readingCheckpoints";
+import { readAccountProfile, recoverConnection, RequestStatusError } from "../hooks/connectionRecovery";
 import { notifyJourneyChanged } from "./components/journeySync";
 import { useLearningSettings, markPracticeToday } from "./hooks/useLearningSettings";
 import { getLearningSettings } from "../hooks/learningSettings";
@@ -52,6 +53,7 @@ import { ProfilePage } from "./components/ProfilePage";
 import { useDarkMode } from "./hooks/useDarkMode";
 import { sendAppOpenOnce } from "./hooks/learnerEvents";
 import { AdminDashboard } from "./components/AdminDashboard";
+import { CircleCheck, Cloud, CloudOff, RotateCw } from 'lucide-react';
 
 // Password reset confirmation component import
 import { ResetPasswordConfirm } from "../modules/auth/components/ResetPasswordConfirm";
@@ -307,7 +309,7 @@ function buildAppPath(screen: Screen, stageId: number, levelId: number, authMode
 }
 
 function AppContent() {
-  const { isAuthenticated, user, token, freshLogin, isLoading: isAuthLoading, logout } = useAuth();
+  const { isAuthenticated, user, token, freshLogin, isLoading: isAuthLoading, logout, reconnecting, retryProfile, expireSession } = useAuth();
   useFrames();
   useDarkMode();
   useLearningSettings(token, user?.id);
@@ -324,7 +326,7 @@ function AppContent() {
     stage: stageScreen ? selectedStage : null,
     level: currentScreen === 'game' ? selectedLevel : null,
     screen: currentScreen,
-  });
+  }, expireSession);
   const studySession = useStudySession(token, isAuthenticated && user?.role === 'learner',user?.id);
   const trackLearnerActivity = isAuthenticated && user?.role === 'learner' && studySession.loaded && !studySession.study?.active;
   useEffect(()=>{
@@ -351,9 +353,13 @@ function AppContent() {
   useEffect(() => {
     if (currentScreen === "game" && selectedLevel > Math.max((completedByStage[selectedStage] ?? 0) + 1, classroom.policy?.unlockThrough?.[selectedStage] ?? 0)) setCurrentScreen("level-map");
   }, [currentScreen, selectedStage, selectedLevel, completedByStage, classroom.policy]);
-  const [learnerName, setLearnerName] = useState("");
-  const [learnerAvatar, setLearnerAvatar] = useState("🦊");
-  const [learnerId, setLearnerId] = useState<number | null>(null);
+  const [profile, setProfile] = useState<{ token: string; id: number; name: string; avatar: string } | null>(null);
+  const activeProfile = profile && token && profile.token === token && user?.role === 'learner' ? profile : null;
+  const learnerId = activeProfile?.id ?? null;
+  const learnerName = activeProfile?.name ?? '';
+  const learnerAvatar = activeProfile?.avatar ?? '🦊';
+  const setLearnerName = (name: string) => setProfile(current => current && current.token === token ? {...current,name} : current);
+  const setLearnerAvatar = (avatar: string) => setProfile(current => current && current.token === token ? {...current,avatar} : current);
   const updateJourneyProgress = useCallback((stage:number,count:number) => {
     setCompletedByStage(previous => {
       const stored = readProgressFromStorage(user?.id);
@@ -375,7 +381,7 @@ function AppContent() {
     document.addEventListener("visibilitychange", check);
     return () => { window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
   },[user?.role, user?.id, token]);
-  const curriculumState = useLearnerCurriculumState(learnerId, token);
+  const curriculumState = useLearnerCurriculumState(learnerId, token, expireSession);
   const [worldTourOpen,setWorldTourOpen]=useState(false);
   const [replayCampOrientation,setReplayCampOrientation]=useState(false);
   useEffect(()=>{setWorldTourOpen(false);setReplayCampOrientation(false);},[learnerId]);
@@ -416,8 +422,10 @@ function AppContent() {
     });
     return()=>controller.abort();
   },[learnerId,user?.role,currentScreen]);
-  const [hasCheckedLearnerProfile, setHasCheckedLearnerProfile] = useState(false);
-  const [needsChildSetup, setNeedsChildSetup] = useState(false);
+  const [setupFor, setSetupFor] = useState<string | null>(null);
+  const [recoveringFor, setRecoveringFor] = useState<string | null>(null);
+  const learnerProfileRecovery = useRef<ReturnType<typeof recoverConnection> | null>(null);
+  const needsChildSetup = !!token && setupFor === token;
   const [isLevelJustCompleted, setIsLevelJustCompleted] = useState(false);
   const publicScreens: Screen[] = ["landing", "landing-experimental", "auth", ...(import.meta.env.DEV ? ['reading-review' as const] : [])];
   const isPublicScreen = publicScreens.includes(currentScreen);
@@ -485,42 +493,43 @@ function AppContent() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      setHasCheckedLearnerProfile(false);
-      setNeedsChildSetup(false);
+      setProfile(null);
+      setSetupFor(null);
+      setRecoveringFor(null);
     }
   }, [isAuthenticated]);
 
+  const needsLearnerProfile = currentScreen !== 'reading-review' && user?.role === 'learner' && !!token && !learnerId && !needsChildSetup;
   useEffect(() => {
-    if (currentScreen !== 'reading-review' && isAuthenticated && user?.role === "learner" && token && !learnerId && !hasCheckedLearnerProfile) {
-      
-      const checkProfile = async () => {
-        try {
-          const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
-          const response = await fetch(`${API_URL}/learner/me`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-            },
-          });
-
-          // New accounts have no profile until the guardian finishes child setup.
-          if(response.status===404){setNeedsChildSetup(true);return;}
-          if(!response.ok)throw new Error('Learner profile is unavailable');
-          const payload=await response.json();
-          const data=payload.learner??payload;
-          setLearnerName(data.name||user.name||'Reader');
-          setLearnerAvatar(data.avatar||'🦊');
-          setLearnerId(data.id);
-          setCurrentScreen(freshLogin ? "welcome" : "stage-selection");
-        } catch (error) {
-          console.error('Unable to prepare learner profile',error);
-        } finally {
-          setHasCheckedLearnerProfile(true);
+    if (!needsLearnerProfile || !token) return;
+    const job = recoverConnection(async signal => {
+      try {
+        const payload = await readAccountProfile('/learner/me', token, signal) as {
+          learner?: { id: number; name?: string; avatar?: string }; id?: number; name?: string; avatar?: string;
+        } | null;
+        if (signal.aborted) return;
+        const data = payload?.learner ?? payload;
+        if (!data?.id || !Number.isSafeInteger(data.id) || data.id < 1) throw new Error('Invalid learner profile');
+        setProfile({ token, id: data.id, name: data.name || user?.name || 'Reader', avatar: data.avatar || '🦊' });
+        setRecoveringFor(null);
+        setCurrentScreen(freshLogin ? "welcome" : "stage-selection");
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof RequestStatusError && error.status === 404) {
+          setSetupFor(token);
+          setRecoveringFor(null);
+          return;
         }
-      };
-
-      checkProfile();
-    }
-  }, [isAuthenticated, user, token, learnerId, hasCheckedLearnerProfile, currentScreen, freshLogin]);
+        if (error instanceof RequestStatusError && error.status === 401) {
+          expireSession(token);
+          return;
+        }
+        throw error;
+      }
+    }, () => setRecoveringFor(token));
+    learnerProfileRecovery.current = job;
+    return () => job.stop();
+  }, [needsLearnerProfile, user?.name, token, freshLogin, expireSession]);
 
   const handleGetStarted = () => {
     setAuthMode('register');
@@ -701,19 +710,15 @@ function AppContent() {
     await logout({ learnerId });
     setCurrentScreen("auth");
     setAuthMode('login');
-    setLearnerName("");
-    setLearnerAvatar("🦊");
-    setLearnerId(null);
-    setHasCheckedLearnerProfile(false);
-    setNeedsChildSetup(false);
+    setProfile(null);
+    setSetupFor(null);
     setCompletedByStage({ ...DEFAULT_PROGRESS });
   };
 
   const handleChildSetupDone = (learner: { id: number; name: string; avatar: string }) => {
-    setLearnerName(learner.name);
-    setLearnerAvatar(learner.avatar);
-    setLearnerId(learner.id);
-    setNeedsChildSetup(false);
+    if (!token) return;
+    setProfile({ ...learner, token });
+    setSetupFor(null);
     setCurrentScreen("welcome");
   };
 
@@ -729,6 +734,17 @@ function AppContent() {
   if (needsChildSetup && isAuthenticated && token && user?.role === "learner") {
     return <ChildSetup token={token} onDone={handleChildSetupDone} onLogout={handleBackToRoleSelect} />;
   }
+  if (token && ((!user && reconnecting) || (needsLearnerProfile && recoveringFor === token))) {
+    return <ClassroomNotice policy={null} error onStage={()=>{}} onLogout={handleBackToRoleSelect}
+      onRetry={user ? () => learnerProfileRecovery.current?.retry() : retryProfile} />;
+  }
+  if (needsLearnerProfile || (isAuthLoading && token && !user && !isPublicScreen)) {
+    return (
+      <div role="status" aria-label="Opening Readlr" className="size-full bg-[var(--paper)] flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-[#E6DED2] border-t-[#4F46E5] rounded-full animate-spin" />
+      </div>
+    );
+  }
   if (currentScreen === "landing") {
     return <Landing onGetStarted={handleGetStarted} onSignIn={handleSignIn} />;
   }
@@ -739,14 +755,6 @@ function AppContent() {
         onAuthSuccess={handleAuthSuccess}
         initialMode={authMode}
       />
-    );
-  }
-
-  if (isAuthLoading && token && !user && !isPublicScreen) {
-    return (
-      <div className="size-full bg-[var(--paper)] flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-[#E6DED2] border-t-[#4F46E5] rounded-full animate-spin" />
-      </div>
     );
   }
 
@@ -795,7 +803,17 @@ function AppContent() {
   return (
     <div className="learner-world-shell size-full flex flex-col">
       {classroomMessage}
-      {classroom.reconnecting&&<p role="status" className="fixed bottom-4 right-4 z-[60] max-w-[calc(100%-2rem)] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 shadow-sm">Reconnecting to Readlr. Some online actions may be delayed.</p>}
+      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex max-w-[calc(100%-2rem)] flex-col items-end gap-2">
+        {classroom.reconnecting&&<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 shadow-sm">Reconnecting to Readlr. Some online actions may be delayed.</p>}
+        {curriculumState.status!=='idle'&&<div role="status" className="flex max-w-sm items-center gap-2 rounded-lg border border-teal-200 bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] shadow-sm">
+          {curriculumState.status==='saved'?<CircleCheck aria-hidden size={18} className="shrink-0 text-teal-700"/>:
+            curriculumState.status==='syncing'?<Cloud aria-hidden size={18} className="shrink-0 text-teal-700"/>:<CloudOff aria-hidden size={18} className="shrink-0 text-amber-700"/>}
+          <span>{curriculumState.status==='saved'?'Progress synced to your account.':
+            curriculumState.status==='syncing'?'Saved on this device. Syncing...':
+            curriculumState.status==='pending'?'Saved on this device. Waiting to sync.':'Account sync is unavailable.'}</span>
+          {(curriculumState.status==='pending'||curriculumState.status==='unavailable')&&<button type="button" aria-label="Retry progress sync" title="Retry progress sync" className="pointer-events-auto grid size-9 shrink-0 place-items-center rounded-md hover:bg-teal-100 focus-visible:outline focus-visible:outline-teal-700" onClick={curriculumState.retry}><RotateCw size={16}/></button>}
+        </div>}
+      </div>
       {showLearnerHeader && (
         <NavigationHeader
           surveyAssigned={classroom.surveyAssigned}

@@ -6,6 +6,10 @@ export class ReadingServiceError extends Error {
   }
 }
 
+export function isUnconfirmedCheckpointWrite(error: unknown): boolean {
+  return !(error instanceof ReadingServiceError) || error.status >= 500 || error.status === 408 || error.status === 429;
+}
+
 export function devicePracticeNotice(error: unknown): string {
   let reason = 'Online progress could not be reached.';
   if (error instanceof ReadingServiceError) {

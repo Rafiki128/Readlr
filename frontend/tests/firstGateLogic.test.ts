@@ -48,7 +48,7 @@ test('Book 1 uses direct sound-tile dragging, compact replay and visible train t
   assert.match(soundLesson,/data-recording=\{recording\}/);
   assert.match(journey,/reading-voice-replay/);
   assert.match(journey,/reading-answer-banner/);
-  assert.match(journey,/Correct! Milo heard/);
+  assert.match(journey,/const correctMessage=`Correct!/);
   assert.doesNotMatch(journey,/Milo heard “\$\{result\.transcript\}”/);
   assert.match(journey,/We can try this again/);
   assert.match(train,/gate-rail-progress/);

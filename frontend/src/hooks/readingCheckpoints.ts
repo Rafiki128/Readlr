@@ -66,6 +66,7 @@ export async function loadLearnerReadingProgress(learnerId:number,signal?:AbortS
   return {...progress,completed,available};
 }
 export const startReadingCheckpoint=(chapter:string,signal?:AbortSignal)=>request<ReadingCheckpoint>('/evidence/me/reading-checkpoints',{chapter},signal);
+export const loadReadingCheckpoint=(id:string,signal?:AbortSignal)=>request<ReadingCheckpoint>(`/evidence/me/reading-checkpoints/${id}`,undefined,signal);
 export const skipReadingCheckpoint=(id:string,item:number,signal?:AbortSignal)=>request<ReadingCheckpoint>(`/evidence/me/reading-checkpoints/${id}/${item}/skip`,{},signal);
 export const checkReadingMeaning=(id:string,response:string,signal?:AbortSignal)=>request<ReadingCheckpoint>(`/evidence/me/reading-checkpoints/${id}/meaning`,{response},signal);
 export const skipReadingMeaning=(id:string,signal?:AbortSignal)=>request<ReadingCheckpoint>(`/evidence/me/reading-checkpoints/${id}/meaning`,{response:'skipped'},signal);

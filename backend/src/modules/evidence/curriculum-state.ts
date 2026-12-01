@@ -11,11 +11,12 @@ export interface CurriculumState {
   stickerBookOpened: boolean;
   soundRecordings: Array<{ word: string; recordedAt: string }>;
   updatedAt: string;
+  resetRevision: number;
 }
 
 const emptyState = (): CurriculumState => ({
   schemaVersion: 1, campOrientationStep: 0, guidedStops: [], guidedActivities: {}, guidedRounds: {},
-  carouselFocus: 0, stickerBookOpened: false, soundRecordings: [], updatedAt: new Date(0).toISOString(),
+  carouselFocus: 0, stickerBookOpened: false, soundRecordings: [], updatedAt: new Date(0).toISOString(), resetRevision: 0,
 });
 
 function cleanStringList(value: unknown, limit: number, length = 80) {
@@ -53,10 +54,11 @@ function fromRow(row: Record<string, unknown> | null): CurriculumState {
     guidedRounds: cleanRounds(row.guided_rounds), carouselFocus: Math.max(0, Math.min(9, Number(row.carousel_focus) || 0)),
     stickerBookOpened: row.sticker_book_opened === true, soundRecordings: cleanRecordings(row.sound_recordings),
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : new Date(0).toISOString(),
+    resetRevision: Number(row.reset_revision) || 0,
   };
 }
 
-export function parseCurriculumState(value: unknown): Omit<CurriculumState, 'schemaVersion'|'updatedAt'> {
+export function parseCurriculumState(value: unknown): Omit<CurriculumState, 'schemaVersion'|'updatedAt'|'resetRevision'> {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   return {
     campOrientationStep: Math.max(0, Math.min(3, Number(input.campOrientationStep) || 0)),
@@ -89,20 +91,48 @@ function mergeState(current: CurriculumState, incoming: ReturnType<typeof parseC
   };
 }
 
+const selectState = async (learnerId: number) => unwrap<Record<string, unknown> | null>(await supabase
+  .from('learner_curriculum_state').select('*').eq('learner_id', learnerId).maybeSingle());
+
+async function ensureState(learnerId: number) {
+  const existing = await selectState(learnerId);
+  if (existing) return existing;
+  // Give even a brand-new learner a row that a later teacher reset can advance.
+  unwrap(await supabase.from('learner_curriculum_state').upsert({ learner_id: learnerId }, {
+    onConflict: 'learner_id', ignoreDuplicates: true,
+  }));
+  const created = await selectState(learnerId);
+  if (!created) throw new Error('Curriculum state could not be initialized');
+  return created;
+}
+
+export class CurriculumResetError extends Error {
+  constructor(readonly state: CurriculumState) { super('Your teacher reset part of your reading journey.'); }
+}
+
 export async function getCurriculumState(userId: number) {
   const learner = await getLearnerByUserId(userId);
-  const row = unwrap<Record<string, unknown> | null>(await supabase.from('learner_curriculum_state').select('*').eq('learner_id', learner.id).maybeSingle());
-  return fromRow(row);
+  return fromRow(await ensureState(learner.id));
 }
+
 export async function saveCurriculumState(userId: number, input: unknown) {
-  const learner = await getLearnerByUserId(userId), incoming = parseCurriculumState(input), updatedAt = new Date().toISOString();
-  const existing = unwrap<Record<string, unknown> | null>(await supabase.from('learner_curriculum_state').select('*').eq('learner_id', learner.id).maybeSingle());
-  const state = mergeState(fromRow(existing), incoming);
-  const result = await supabase.from('learner_curriculum_state').upsert({
-    learner_id: learner.id, camp_orientation_step: state.campOrientationStep, guided_stops: state.guidedStops,
-    guided_activities: state.guidedActivities, guided_rounds: state.guidedRounds, carousel_focus: state.carouselFocus,
-    sticker_book_opened: state.stickerBookOpened, sound_recordings: state.soundRecordings, updated_at: updatedAt,
-  }, { onConflict: 'learner_id' }).select('*').single();
-  if(result.error||!result.data)throw new Error(result.error?.message||'Curriculum state was not saved');
-  return fromRow(result.data as Record<string, unknown>);
+  const learner = await getLearnerByUserId(userId);
+  const incoming = parseCurriculumState(input);
+  const expectedReset = (input as { resetRevision?: unknown } | null)?.resetRevision;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await ensureState(learner.id);
+    const current = fromRow(existing);
+    if (expectedReset !== undefined && expectedReset !== current.resetRevision) throw new CurriculumResetError(current);
+    const state = mergeState(current, incoming);
+    const revision = Number(existing.write_revision) || 0;
+    // Concurrent devices may both save a stop. Merge again if another write won.
+    const saved = unwrap<Record<string, unknown> | null>(await supabase.from('learner_curriculum_state').update({
+      camp_orientation_step: state.campOrientationStep, guided_stops: state.guidedStops,
+      guided_activities: state.guidedActivities, guided_rounds: state.guidedRounds, carousel_focus: state.carouselFocus,
+      sticker_book_opened: state.stickerBookOpened, sound_recordings: state.soundRecordings,
+      updated_at: new Date().toISOString(), write_revision: revision + 1,
+    }).eq('learner_id', learner.id).eq('write_revision', revision).select('*').maybeSingle());
+    if (saved) return fromRow(saved);
+  }
+  throw new Error('Concurrent changes delayed the curriculum save');
 }
