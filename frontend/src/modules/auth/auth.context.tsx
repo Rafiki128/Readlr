@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { syncEvidenceQueue } from '../../hooks/evidenceRecords';
 import { clearLearnerDeviceData } from '../../hooks/learnerDeviceData';
+import { readAccountProfile, recoverConnection, RequestStatusError } from '../../hooks/connectionRecovery';
+import { readLearnerCurriculumState } from '../../hooks/learnerCurriculumState';
 
 // Must match CONSENT_VERSION in backend/src/modules/auth/auth.controller.ts.
 export const CONSENT_VERSION = 'guardian-consent-v1';
@@ -40,6 +42,9 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   freshLogin: boolean;
+  reconnecting: boolean;
+  retryProfile: () => void;
+  expireSession: (expectedToken: string) => void;
   register: (email: string, password: string, confirmPassword: string, role: 'learner' | 'teacher', consent: GuardianConsent, adminInvitation?:string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => void;
@@ -53,6 +58,13 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
+function isUser(value: unknown): value is User {
+  const user = value as Partial<User> | null;
+  return !!user && typeof user.id === 'number' && Number.isSafeInteger(user.id) && user.id > 0
+    && typeof user.name === 'string' && typeof user.email === 'string'
+    && (user.role === 'learner' || user.role === 'teacher' || user.role === 'admin');
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [freshLogin, setFreshLogin] = useState(false);
@@ -61,63 +73,81 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [isLoading, setIsLoading] = useState(() => Boolean(localStorage.getItem('auth_token')) || window.location.search.includes('token='));
   const [error, setError] = useState<string | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+  const activeToken = useRef(token);
+  const verifiedToken = useRef<string | null>(null);
+  const recovery = useRef<ReturnType<typeof recoverConnection> | null>(null);
 
-  const verifyToken = useCallback(async (authToken: string) => {
-    setIsLoading(true);
-    try {
-      const response = await fetch(`${API_URL}/auth/profile`, {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setUser(data.user);
-      } else {
-        // Token is invalid
-        localStorage.removeItem('auth_token');
-        setToken(null);
-        setUser(null);
-      }
-    } catch (err) {
-      console.error('Token verification failed:', err);
-      localStorage.removeItem('auth_token');
-      setToken(null);
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+  const expireSession = useCallback((expectedToken: string) => {
+    if (activeToken.current !== expectedToken) return;
+    activeToken.current = null;
+    verifiedToken.current = null;
+    recovery.current?.stop();
+    if (localStorage.getItem('auth_token') === expectedToken) localStorage.removeItem('auth_token');
+    setToken(null);
+    setUser(null);
+    setFreshLogin(false);
+    setReconnecting(false);
+    setIsLoading(false);
   }, []);
 
-  // Check if token is still valid on mount OR if we just returned from an OAuth redirect
+  const verifyToken = useCallback((authToken: string) => {
+    setIsLoading(true);
+    const job = recoverConnection(async signal => {
+      try {
+        const data = await readAccountProfile('/auth/profile', authToken, signal) as { user?: unknown } | null;
+        if (signal.aborted || activeToken.current !== authToken) return;
+        if (!isUser(data?.user)) throw new Error('Invalid account profile');
+        verifiedToken.current = authToken;
+        setUser(data.user);
+        setReconnecting(false);
+        setIsLoading(false);
+      } catch (err) {
+        if (signal.aborted || activeToken.current !== authToken) return;
+        if (err instanceof RequestStatusError && (err.status === 401 || err.status === 403)) {
+          expireSession(authToken);
+          return;
+        }
+        throw err;
+      }
+    }, () => setReconnecting(true));
+    recovery.current = job;
+    return () => job.stop();
+  }, [expireSession]);
+
   useEffect(() => {
-    // Look for ?token=xyz in the URL bar (sent back from your backend after Google/Facebook login)
     const params = new URLSearchParams(window.location.search);
     const tokenFromUrl = params.get('token');
     const errorFromUrl = params.get('error');
 
     if (errorFromUrl) {
-      setError(decodeURIComponent(errorFromUrl));
+      setError(errorFromUrl);
       setIsLoading(false);
-      window.history.replaceState({}, document.title, window.location.pathname);
+      params.delete('error');
+      params.delete('token');
     } else if (tokenFromUrl) {
-      // Capture the OAuth token, save it, and verify the user
-      setFreshLogin(true);
+      setFreshLogin(Boolean(tokenFromUrl));
+      activeToken.current = tokenFromUrl;
       localStorage.setItem('auth_token', tokenFromUrl);
       setToken(tokenFromUrl);
-      
-      // Clean up the URL so the token doesn't stay visible in the address bar
-      window.history.replaceState({}, document.title, window.location.pathname);
-      
-      verifyToken(tokenFromUrl);
-    } else if (token) {
-      // Standard flow for returning users
-      verifyToken(token);
-    } else {
-      setIsLoading(false);
+      params.delete('token');
     }
+    if (tokenFromUrl || errorFromUrl) {
+      const search = params.toString();
+      window.history.replaceState({}, document.title, window.location.pathname + (search ? '?' + search : '') + window.location.hash);
+      if (tokenFromUrl && !errorFromUrl && activeToken.current !== token) return;
+    }
+    if (token && verifiedToken.current !== token) return verifyToken(token);
   }, [token, verifyToken]);
+
+  useEffect(() => {
+    if (!token) return;
+    const changed = (event: StorageEvent) => {
+      if (event.key === 'auth_token' && event.newValue !== token) expireSession(token);
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [token, expireSession]);
 
   const register = useCallback(
     async (
@@ -155,6 +185,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // Store token and user
+        activeToken.current = verifiedToken.current = data.token;
+        setReconnecting(false);
         setFreshLogin(true);
         localStorage.setItem('auth_token', data.token);
         setToken(data.token);
@@ -193,6 +225,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       // Store token and user
+      activeToken.current = verifiedToken.current = data.token;
+      setReconnecting(false);
       setFreshLogin(true);
       localStorage.setItem('auth_token', data.token);
       setToken(data.token);
@@ -217,13 +251,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = useCallback(async ({ learnerId = null, accountDeleted = false }: LogoutOptions = {}) => {
     const evidenceSafe = accountDeleted || !learnerId || !token || await flushEvidence(learnerId, token);
-    try { clearLearnerDeviceData(localStorage, learnerId, user?.id ?? null, !evidenceSafe); } catch { /* Logout must still finish if storage is blocked. */ }
-    setFreshLogin(false);
-    localStorage.removeItem('auth_token');
-    setToken(null);
-    setUser(null);
+    try {
+      const pending = !accountDeleted && !!learnerId && readLearnerCurriculumState(learnerId).pendingSync === true;
+      clearLearnerDeviceData(localStorage, learnerId, user?.id ?? null, !evidenceSafe, pending);
+    } catch { /* Logout must still finish if storage is blocked. */ }
+    if (token) expireSession(token);
     setError(null);
-  }, [token, user]);
+  }, [token, user, expireSession]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -235,6 +269,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isLoading,
     isAuthenticated: !!user && !!token,
     freshLogin,
+    reconnecting,
+    retryProfile: () => recovery.current?.retry(),
+    expireSession,
     register,
     login,
     loginWithGoogle,

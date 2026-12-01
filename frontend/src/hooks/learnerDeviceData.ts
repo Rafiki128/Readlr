@@ -24,15 +24,17 @@ const owned = (key: string, prefixes: string[], id: number | null) =>
   id !== null && prefixes.some(prefix => key === `${prefix}${id}` || key.startsWith(`${prefix}${id}_`));
 
 // Removes this learner's device data; unsynced evidence stays queued so it can still reach the server.
-export function clearLearnerDeviceData(storage: DeviceStorage, learnerId: number | null, userId: number | null, keepEvidenceQueue: boolean): string[] {
+export function clearLearnerDeviceData(
+  storage: DeviceStorage, learnerId: number | null, userId: number | null, keepEvidenceQueue: boolean, keepPendingProgress = false,
+): string[] {
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
     if (key) keys.push(key);
   }
-  const removed = keys.filter(key =>
+  const removed = keys.filter(key => !(keepPendingProgress && key === `readlr_curriculum_state_v1_${learnerId}`) && (
     SHARED_KEYS.includes(key) || owned(key, LEARNER_PREFIXES, learnerId) || owned(key, USER_PREFIXES, userId) ||
-    (!keepEvidenceQueue && learnerId !== null && key === evidenceQueueStorageKey(learnerId)));
+    (!keepEvidenceQueue && learnerId !== null && key === evidenceQueueStorageKey(learnerId))));
   removed.forEach(key => storage.removeItem(key));
   return removed;
 }

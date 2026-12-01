@@ -9,6 +9,7 @@ import { AVATAR_REWARDS, curriculumRewardAccess } from '../frames/curriculum-rew
 import {
   createLearner,
   getLearnerByUserId,
+  LearnerProfileMissingError,
   updateLearner,
 } from './learner.service.js';
 
@@ -95,8 +96,11 @@ export async function handleGetMyProfile(req: Request, res: Response) {
     const learner = await getLearnerByUserId(userId);
     return res.json({ success: true, learner });
   } catch (error) {
+    if (error instanceof LearnerProfileMissingError) {
+      return res.status(404).json({ error: 'Learner profile not found' });
+    }
     console.error('Error fetching profile:', error);
-    res.status(404).json({ error: 'Learner profile not found' });
+    res.status(503).json({ error: 'Learner profile could not be loaded. Please retry.' });
   }
 }
 

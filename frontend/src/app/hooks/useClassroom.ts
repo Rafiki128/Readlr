@@ -25,7 +25,7 @@ export function useClassroomActivity(stage: number, level: number, screen: strin
   }, [stage, level, screen]);
 }
 
-export function useClassroom(token: string | null, enabled: boolean, activity: Activity) {
+export function useClassroom(token: string | null, enabled: boolean, activity: Activity, expireSession?: (token: string) => void) {
   const [state, setState] = useState<{token: string; policy: ClassroomPolicy; surveyAssigned:boolean} | null>(null);
   const [connection, setConnection] = useState<{token:string;status:'retrying'|'blocked'}|null>(null);
   const activityRef = useRef(activity);
@@ -53,6 +53,7 @@ export function useClassroom(token: string | null, enabled: boolean, activity: A
       let denied = false;
       try {
         const response = await fetch(`${CLASSROOM_API}/admin/classroom/me`, {headers,signal:request.signal});
+        if (active && response.status === 401 && expireSession) { expireSession(token); return; }
         denied = response.status === 401 || response.status === 403;
         if (!response.ok) throw new Error('Unavailable');
         const data = await response.json();
@@ -94,7 +95,7 @@ export function useClassroom(token: string | null, enabled: boolean, activity: A
     window.addEventListener('online', visible);
     document.addEventListener('visibilitychange', visible);
     return () => { active = false; controller?.abort(); window.clearTimeout(timer);window.clearTimeout(expiry); window.removeEventListener('online', visible); document.removeEventListener('visibilitychange', visible); };
-  }, [token, enabled]);
+  }, [token, enabled, expireSession]);
   const status=connection?.token===token?connection?.status:null;
   return { policy: state?.token === token ? state.policy : null, surveyAssigned:state?.token===token && state.surveyAssigned, error:status==='blocked', reconnecting:status==='retrying' };
 }

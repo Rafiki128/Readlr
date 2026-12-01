@@ -21,7 +21,8 @@ test('restoring a session never automatically reopens onboarding',()=>{
   assert.equal(shouldShowWorldTour(emptyLearnerCurriculumState(),false),false);
   assert.equal(shouldShowWorldTour(emptyLearnerCurriculumState(),true),true);
   const hook=readFileSync(new URL('../src/app/hooks/useLearnerCurriculumState.ts',import.meta.url),'utf8');
-  assert.match(hook,/loadedFor!==accountKey/);
+  assert.match(hook,/const active = view\?\.account === account \? view : null/);
+  assert.match(hook,/loading: Boolean\(account && \(!active \|\| active.loading\)\)/);
   const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
   assert.match(app,/!curriculumState.loading&&shouldShowWorldTour\(curriculumState.state,freshLogin\)/);
   assert.match(app,/<Help onTutorial=.*setWorldTourOpen\(true\)/);

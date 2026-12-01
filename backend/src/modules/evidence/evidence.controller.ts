@@ -3,7 +3,7 @@ import type { AuthenticatedRequest } from '../../middleware/auth.js';
 import { getDelayedReviewStatus, listEvidenceAttempts, listEvidenceSummary, syncEvidenceAttempts, EvidenceConflictError, EvidenceContentUnavailableError, EvidenceReviewNotDueError, EvidenceUnavailableError } from './evidence.service.js';
 import { parseEvidenceBatch, EvidenceValidationError } from './evidence.validation.js';
 import { getLearningCampAccess } from './camp-access.js';
-import { getCurriculumState, saveCurriculumState } from './curriculum-state.js';
+import { CurriculumResetError, getCurriculumState, saveCurriculumState } from './curriculum-state.js';
 
 export async function handleLearningCampAccess(req: Request, res: Response) {
   res.json({
@@ -19,7 +19,12 @@ export async function handleCurriculumState(req: Request, res: Response) {
 
 export async function handleSaveCurriculumState(req: Request, res: Response) {
   try { res.json(await saveCurriculumState((req as AuthenticatedRequest).userId!, req.body)); }
-  catch { res.status(503).json({ message: 'Your reading journey could not be saved.' }); }
+  catch (error) {
+    if (error instanceof CurriculumResetError) {
+      res.status(409).json({ code: 'curriculum_reset', state: error.state }); return;
+    }
+    res.status(503).json({ message: 'Your reading journey could not be saved.' });
+  }
 }
 
 export async function handleSyncEvidence(req: Request, res: Response) {

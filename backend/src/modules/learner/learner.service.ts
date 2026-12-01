@@ -11,6 +11,8 @@ import {
 } from '../../database/models/learner.model.js';
 import { CreateLearnerRequest, UpdateLearnerRequest, LearnerResponse } from './learner.types.js';
 
+export class LearnerProfileMissingError extends Error {}
+
 export async function createLearner(data: CreateLearnerRequest): Promise<LearnerResponse> {
   const learner = await createLearnerDB(data.user_id, data.name, data.avatar);
   return learner as LearnerResponse;
@@ -27,7 +29,7 @@ export async function getLearnerById(id: number): Promise<LearnerResponse> {
 export async function getLearnerByUserId(userId: number): Promise<LearnerResponse> {
   const learner = await getLearnerByUserIdDB(userId);
   if (!learner) {
-    throw new Error('Learner profile not found for this user');
+    throw new LearnerProfileMissingError('Learner profile not found for this user');
   }
   return learner as LearnerResponse;
 }

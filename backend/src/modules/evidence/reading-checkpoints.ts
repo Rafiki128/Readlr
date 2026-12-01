@@ -65,6 +65,21 @@ export async function startReadingCheckpoint(req: Request, res: Response) {
     res.json(row);
   } catch (error) { fail(res,error); }
 }
+export async function getReadingCheckpoint(req: Request, res: Response) {
+  try {
+    const c = await context(req), id = req.params.sessionId;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ReadingError(400,'Invalid checkpoint.');
+    const row = unwrap<Session|null>(await supabase.from('reading_checkpoints').select('*').eq('id', id)
+      .eq('learner_id', c.learnerId).eq('curriculum_version', READING_VERSION).maybeSingle());
+    if (!row || row.epoch !== c.epoch || (!row.passed && Date.parse(row.expires_at) < Date.now())) {
+      throw new ReadingError(409,'This checkpoint is no longer active. Return to the kingdom.');
+    }
+    if (!bookOpen(c,row.chapter_id,await completed(c.learnerId,c.epoch))) {
+      throw new ReadingError(403,'This chapter is no longer available.');
+    }
+    res.json(row);
+  } catch (error) { fail(res,error); }
+}
 async function itemContext(req: Request) {
   const c = await context(req), id = req.params.sessionId, item = Number(req.params.item);
   if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isInteger(item) || item<0 || item>7) throw new ReadingError(400,'Invalid checkpoint item.');

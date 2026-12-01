@@ -16,10 +16,12 @@ import { useCvcRecorder } from '../../hooks/useCvcRecorder';
 import { recognizeCvc } from '../../hooks/recognizeCvc';
 import { usePracticeSession } from '../../hooks/usePracticeSession';
 import { createEvidenceAttempt, queueEvidenceAttempt, type EvidenceResult } from '../../hooks/evidenceRecords';
-import { loadLearnerReadingProgress, loadDevelopmentReadingProgress, startReadingCheckpoint, checkReadingWord, retryReadingWord, checkReadingMeaning, skipReadingCheckpoint, skipReadingMeaning, type ReadingCheckpoint } from '../../hooks/readingCheckpoints';
+import { loadLearnerReadingProgress, loadDevelopmentReadingProgress, startReadingCheckpoint, loadReadingCheckpoint, checkReadingWord, retryReadingWord, checkReadingMeaning, skipReadingCheckpoint, skipReadingMeaning, type ReadingCheckpoint } from '../../hooks/readingCheckpoints';
 import { availableLocalReadingChapters, clearGuidedRoundStep, completeLocalReadingChapter, queueReadingBookUnlock, readGuidedActivity, readGuidedReadingStops, readGuidedRoundStep, readLocalReadingProgress, readReadingAccessSnapshot, resetLocalReadingBook, resetLocalReadingChallenge, saveGuidedActivity, saveGuidedReadingStop, saveGuidedRoundStep, saveReadingAccessSnapshot, saveReadingCarouselFocus } from '../../hooks/readingLocalProgress';
 import './readingJourney.css';
-import { devicePracticeNotice, ReadingServiceError } from '../../hooks/readingProgressError';
+import { devicePracticeNotice, isUnconfirmedCheckpointWrite, ReadingServiceError } from '../../hooks/readingProgressError';
+import { recoverConnection } from '../../hooks/connectionRecovery';
+import { CURRICULUM_STATE_RESTORED } from '../../hooks/learnerCurriculumState';
 import { SoundOrchard, LetterTrain, VoiceRail } from './FirstGateGames';
 import { addSpokenStation, bookOneAction, FIRST_GATE_WORDS, firstGateShowsWordModel } from './firstGateLogic';
 import { ReadingAnchorArt } from './ReadingAnchorArt';
@@ -135,6 +137,15 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
   }
   useEffect(()=>{const saved=readGuidedReadingStops(learnerId);setVisited(saved);setPracticed(stopVisited(saved,'games'));},[learnerId,selected.id]);
   useEffect(()=>{
+    const restored=(event:Event)=>{
+      if((event as CustomEvent).detail?.learnerId!==learnerId)return;
+      const stops=readGuidedReadingStops(learnerId);
+      setVisited(stops);setPracticed(stopVisited(stops,'games'));
+    };
+    window.addEventListener(CURRICULUM_STATE_RESTORED,restored);
+    return()=>window.removeEventListener(CURRICULUM_STATE_RESTORED,restored);
+  },[learnerId,selected.id]);
+  useEffect(()=>{
     if(sandbox||round||initialTab==='camp')return;
     const cached=readReadingAccessSnapshot(learnerId);
     if(cached){setCompleted(cached.completed);setAvailable(cached.available);setOpenChallenges(cached.openChallenges);}
@@ -149,7 +160,8 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
       else if(!controller.signal.aborted)setSaveError(error.message);
     });
     refresh();const timer=window.setInterval(refresh,15000);
-    return()=>{controller.abort();window.clearInterval(timer);};
+    window.addEventListener('online',refresh);
+    return()=>{controller.abort();window.clearInterval(timer);window.removeEventListener('online',refresh);};
   },[learnerId,sandbox,round,initialTab]);
   if(initialTab==='camp')return <SoundLearningCamp learnerId={learnerId} onBack={onBack} reviewMode={reviewMode}/>;
   if(lesson)return <div className={`chronicle-activity-shell ${activityLeaving?'is-completing':''}`}><div className="activity-exit-sparkles" aria-hidden="true">{[0,1,2,3,4,5,6,7].map(item=><i key={item}/>)}</div><div className="chronicle-activity-paper">{lesson==='blend'?<ChronicleBlendLesson learnerId={learnerId} index={chapter} onBack={()=>setLesson(null)} onComplete={()=>{const next=saveGuidedReadingStop(learnerId,stopKey('blend'));finishActivity('blend',()=>setVisited(next),pageAfterStop('blend',next,practiceFinished,completed.includes(selected.id)));}}/>:<CampSoundLesson onSupport={kind=>{if(!sandbox&&lessonTask.current)pathwayEvent(kind,selected.id,lesson.word,lessonTask.current);}} card={lesson} reviewMode={reviewMode} onBack={()=>setLesson(null)} onFinish={()=>{const next=saveGuidedReadingStop(learnerId,stopKey(lesson.word));const firstReward=selected.id==='gate'&&['mango','apple','top'].every(word=>next.includes(`gate:${word}`))&&!localStorage.getItem(`readlr_first_reward_v1_${learnerId}`);if(firstReward){localStorage.setItem(`readlr_first_reward_v1_${learnerId}`,'seen');setFeatureReward('Your Sticker Book and Sound Library are unlocked!');window.setTimeout(()=>setFeatureReward(''),4200);}finishActivity(lesson.word,()=>setVisited(next),pageAfterStop(lesson.word,next,practiceFinished,completed.includes(selected.id)));}}/>}</div></div>;
@@ -214,6 +226,8 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
   // Overrides what the text-to-speech says for one specific on-screen message.
   const [speakOverride,setSpeakOverride]=useState<{message:string;speak:string}|null>(null);
   const [issued,setIssued]=useState<ReadingCheckpoint|null>(null);
+  const [recoveringCheckpoint,setRecoveringCheckpoint]=useState<string|null>(null);
+  const checkpointRecovery=useRef<ReturnType<typeof recoverConnection>|null>(null);
   const [loadingCheck,setLoadingCheck]=useState(checkpoint&&!sandbox&&!localMode);
   const [roundNumber,setRoundNumber]=useState(0);
   const [orchardDone,setOrchardDone]=useState(false);
@@ -263,20 +277,54 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
       playOnSpeaker(audio).catch(finish);
     });
   }
+  function restoreCheckpoint(row:ReadingCheckpoint) {
+    const terminal=(value:string)=>['matched','different','skipped'].includes(value);
+    setIssued(row);session.current=row.id;
+    const issuedTasks:ReadingTask[]=[...row.words.map(word=>({word,kind:'read' as const,options:[],missing:0})),...(chapter.id==='gate'?[{word:'mat',kind:'meaning' as const,options:['mat','top','mango'],clue:'Which picture shows a mat?',missing:0}]:[])];
+    setTasks(issuedTasks);
+    setOriginalTaskCount(issuedTasks.length);setRetryQueue([]);setRemediation(false);setCorrectedCount(0);setAnswerState(null);
+    setDone(false);setSelectedAnswer(null);setMisses(0);
+    const next=issuedTasks.findIndex((task,i)=>!terminal(task.kind==='meaning'?row.results.meaning:row.results[i]));
+    setIndex(next<0?0:next);setComplete(next<0);
+    setSuccesses(Object.values(row.results).filter(v=>v==='matched').length);
+    setUnassessed(Object.values(row.results).filter(v=>v==='skipped').length);
+  }
+  function recoverUnconfirmedWrite(error:unknown) {
+    if (!checkpoint || sandbox || localMode || checkpointFallback || !issued || !isUnconfirmedCheckpointWrite(error)) return;
+    setRecoveringCheckpoint(issued.id);
+    setMessage('Checking whether your last answer was saved...');
+  }
+  useEffect(()=>{
+    if(!recoveringCheckpoint)return;
+    const job=recoverConnection(async signal=>{
+      try{
+        const saved=await loadReadingCheckpoint(recoveringCheckpoint,signal);
+        if(signal.aborted||!live.current)return;
+        if(saved.id!==recoveringCheckpoint||!saved.words?.length||!saved.results)throw new Error('Invalid checkpoint');
+        const keys=new Set([...Object.keys(saved.results),...Object.keys(issued?.results??{})]);
+        const changed=saved.passed!==issued?.passed||[...keys].some(key=>saved.results[key]!==issued?.results[key]);
+        if(changed)restoreCheckpoint(saved);
+        setRecoveringCheckpoint(null);
+        setMessage(changed?'Your saved checkpoint is ready.':'Readlr did not confirm your last answer. Please try it again.');
+      }catch(error){
+        if(signal.aborted)return;
+        if(error instanceof ReadingServiceError&&!isUnconfirmedCheckpointWrite(error)){
+          setRecoveringCheckpoint(null);
+          setMessage(error.message);
+          return;
+        }
+        throw error;
+      }
+    },()=>setMessage('Readlr will check your saved checkpoint when it reconnects.'));
+    checkpointRecovery.current=job;
+    return()=>job.stop();
+  },[recoveringCheckpoint,issued,chapter.id]);
   useEffect(()=>{
     if(!checkpoint||sandbox||localMode)return;
     const controller=new AbortController();setLoadingCheck(true);setIssued(null);
     void startReadingCheckpoint(chapter.id,controller.signal).then(row=>{
       if(controller.signal.aborted)return;
-      const terminal=(value:string)=>['matched','different','skipped'].includes(value);
-      setIssued(row);session.current=row.id;
-      const issuedTasks:ReadingTask[]=[...row.words.map(word=>({word,kind:'read' as const,options:[],missing:0})),...(chapter.id==='gate'?[{word:'mat',kind:'meaning' as const,options:['mat','top','mango'],clue:'Which picture shows a mat?',missing:0}]:[])];
-      setTasks(issuedTasks);
-      setOriginalTaskCount(issuedTasks.length);setRetryQueue([]);setRemediation(false);setCorrectedCount(0);setAnswerState(null);
-      const next=issuedTasks.findIndex((task,i)=>!terminal(task.kind==='meaning'?row.results.meaning:row.results[i]));
-      setIndex(next<0?0:next);setComplete(next<0);
-      setSuccesses(Object.values(row.results).filter(v=>v==='matched').length);
-      setUnassessed(Object.values(row.results).filter(v=>v==='skipped').length);
+      restoreCheckpoint(row);
       setMessage('');
     }).catch(error=>{
       if(controller.signal.aborted)return;
@@ -379,7 +427,7 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
     else {if(active.kind!=='build')setTried(list=>[...list,active.kind==='repair'||active.kind==='change'?value[active.missing]:value]);markIncorrect(`Not quite. ${value} is not the answer.`);if(kind==='construction')setPlaced([]);}
   }
   async function answerMeaning(value:string) {
-    if(done||busy)return;
+    if(done||busy||recoveringCheckpoint)return;
     if(!checkpoint||sandbox||localMode||remediation){answer(value);return;}
     if(!issued)return;
     setBusy(true);setMessage('Checking the picture...');
@@ -398,12 +446,15 @@ function ReadingRound({learnerId,previewMode,reviewMode,localMode=false,chapter,
         setSelectedAnswer(value);
         if(value==='mat'){markCorrect();setMessage('Correct! That picture shows a mat. Saved on this device while online checkpoint storage is unavailable.');}
         else markIncorrect('That picture was not the mat.');
-      }else if(live.current)setMessage(error instanceof Error?error.message:'The meaning check could not be saved.');
+      }else if(live.current){
+        setMessage(error instanceof Error?error.message:'The meaning check could not be saved.');
+        recoverUnconfirmedWrite(error);
+      }
     }
     finally{if(live.current)setBusy(false);}
   }
   async function record() {
-    if(inFlight.current||done)return;
+    if(inFlight.current||done||recoveringCheckpoint)return;
     if(previewMode){setMessage('Sign in to check your voice. You can still explore the practice games here.');return;}
     if(misses>0)track('retry');
     inFlight.current=true;setBusy(true);sound.stop();
@@ -473,6 +524,7 @@ if(!live.current)return;
         if(!sandbox&&!localMode)practice.recognize('unavailable');
         track('incident');save('unavailable',null,'speech_prediction');
         setMessage(lanternPractice?(captured?'Word checking is unavailable. Try again in a moment.':'The microphone did not record. Check it, then try again.'):(error instanceof Error?error.message:'Word checking is unavailable. Try again.'));
+        if(captured)recoverUnconfirmedWrite(error);
       }
     } finally {inFlight.current=false;if(live.current){setBusy(false);setRecording(false);}}
   }
@@ -493,7 +545,7 @@ if(!live.current)return;
     setTiles(shuffleReading([...tasks[n].word].map((letter,id)=>({letter,id}))));
   }
   async function skip() {
-    if(inFlight.current)return;
+    if(inFlight.current||recoveringCheckpoint)return;
     inFlight.current=true;setBusy(true);
     try {
       if(checkpoint&&!sandbox&&!localMode&&!checkpointFallback){
@@ -505,7 +557,7 @@ if(!live.current)return;
         if((active.kind==='meaning'?saved.results.meaning:saved.results[index])!=='skipped')throw new Error('This answer was already saved. Reopen the checkpoint to resume.');
       }
       track('skip');save('no_response',null,active.kind==='read'?'speech_prediction':'selection');setUnassessed(s=>s+1);next(!checkpoint&&!remediation?active:undefined);
-    }catch(error){if(live.current)setMessage(error instanceof Error?error.message:'Could not save. Please retry.');}
+    }catch(error){if(live.current){setMessage(error instanceof Error?error.message:'Could not save. Please retry.');recoverUnconfirmedWrite(error);}}
     finally{inFlight.current=false;if(live.current)setBusy(false);}
   }
   const pass=checkpoint&&(reviewMode||localMode||checkpointFallback?(chapter.id==='gate'?successes===originalTaskCount:successes/originalTaskCount>=.8)&&unassessed===0:issued?.passed===true);
@@ -522,9 +574,15 @@ if(!live.current)return;
     setTasks(makeReadingRound(chapter,checkpoint));setIndex(0);setComplete(false);setDone(false);
     setSuccesses(0);setUnassessed(0);setRetryQueue([]);setRemediation(false);setOriginalTaskCount(makeReadingRound(chapter,checkpoint).length);setCorrectedCount(0);setAnswerState(null);setPlaced([]);setSelectedAnswer(null);setHeard(false);setHelped(false);setHintsUsed(0);setMisses(0);setShowing(false);setTried([]);setCheckpointFallback(false);setMessage('');
     session.current=crypto.randomUUID();started.current=new Date().toISOString();
+    setRecoveringCheckpoint(null);
     setIssued(null);setLoadingCheck(checkpoint&&!sandbox&&!localMode);setRoundNumber(n=>n+1);
   }
   if(checkpoint&&!sandbox&&!localMode&&!checkpointFallback&&(loadingCheck||!issued))return <main className="reading-journey"><button className="reading-secondary" onClick={leaveRound}><ArrowLeft/>Back to kingdom</button><p role="status">{loadingCheck?'Preparing your checkpoint...':message}</p>{!loadingCheck&&<button className="reading-primary" onClick={()=>setRoundNumber(n=>n+1)}>Try again</button>}</main>;
+  if(recoveringCheckpoint)return <main className="reading-journey">
+    <button className="reading-secondary" onClick={leaveRound}><ArrowLeft/>Back to kingdom</button>
+    <p role="status">{message}</p>
+    <button className="reading-primary" onClick={()=>checkpointRecovery.current?.retry()}>Check saved checkpoint</button>
+  </main>;
   if(chapter.id==='gate'&&!checkpoint&&!orchardDone)return <main className="reading-journey reading-round"><header className="reading-heading"><button className="reading-icon activity-back-button" onClick={leaveRound} aria-label="Back to journey"><ArrowLeft/></button><h1>The First Gate</h1><CharacterCompanion state="idle" size={70}/></header><SoundOrchard onAttempt={saveOrchard} onComplete={()=>setOrchardDone(true)} onHear={word=>{orchardHelp.current.add(word);void sound.narrateText({file:'',text:word}).catch(()=>setMessage('Audio could not play. Please try again.'));}}/><p role="status">{message}</p></main>;
   if(lanternPractice&&!lanternSortDone)return <main className="reading-journey reading-round reading-round--lanterns"><header className="reading-heading"><button className="reading-icon activity-back-button" onClick={leaveRound} aria-label="Back to journey"><ArrowLeft/></button><h1>Lantern Lane</h1></header><LanternVowelSort onComplete={()=>{saveGuidedActivity(learnerId,chapter.id,'vowel-sort');setLanternSortDone(true);}}/></main>;
   if(chapter.id==='market'&&!checkpoint&&!marketBuilderDone)return <main className="reading-journey reading-round reading-round--market"><header className="reading-heading"><button className="reading-icon activity-back-button" onClick={leaveRound} aria-label="Back to journey"><ArrowLeft/></button><h1>The Word Market</h1><span>Labels 1 / 1</span></header><WordMarketBuilder learnerId={learnerId} onComplete={()=>{saveGuidedActivity(learnerId,chapter.id,'label-builder');setMarketBuilderDone(true);}}/></main>;

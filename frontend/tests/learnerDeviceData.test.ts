@@ -40,3 +40,16 @@ test('without a learner profile only account and shared keys are cleared', () =>
   assert.ok(storage.values.has(evidenceQueueStorageKey(7)));
   assert.ok(!storage.values.has('readlr_progress_user_3'));
 });
+
+test('signing out keeps the queued curriculum copy, not the rest of that learner cache', () => {
+  const pending = 'readlr_curriculum_state_v1_7';
+  const other = 'readlr_curriculum_state_v1_70';
+  const storage = new MemoryStorage([...keys, pending, other]);
+  clearLearnerDeviceData(storage, 7, 3, false, true);
+  assert.ok(storage.values.has(pending));
+  assert.ok(storage.values.has(other));
+  assert.ok(!storage.values.has('readlr_aral_reading_v1_7'));
+  clearLearnerDeviceData(storage, 7, 3, false);
+  assert.ok(!storage.values.has(pending));
+  assert.ok(storage.values.has(other));
+});

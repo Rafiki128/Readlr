@@ -8,10 +8,13 @@ export interface LearnerCurriculumState {
   stickerBookOpened:boolean;
   soundRecordings:Array<{word:string;recordedAt:string}>;
   updatedAt:string;
+  resetRevision?:number;
+  pendingSync?:boolean;
 }
 
 export const curriculumStateKey=(learnerId:number)=>`readlr_curriculum_state_v1_${learnerId}`;
 export const CURRICULUM_STATE_CHANGED='readlr:curriculum-state-changed';
+export const CURRICULUM_STATE_RESTORED='readlr:curriculum-state-restored';
 export const emptyLearnerCurriculumState=():LearnerCurriculumState=>({schemaVersion:1,campOrientationStep:0,guidedStops:[],guidedActivities:{},guidedRounds:{},carouselFocus:0,stickerBookOpened:false,soundRecordings:[],updatedAt:new Date(0).toISOString()});
 
 const BOOK_ONE_STARTER_STOPS=['gate:mango','gate:apple','gate:top'] as const;
@@ -51,7 +54,8 @@ export function readLearnerCurriculumState(learnerId:number):LearnerCurriculumSt
   let current=emptyLearnerCurriculumState();
   try { current={...current,...JSON.parse(localStorage.getItem(curriculumStateKey(learnerId))||'{}')}; }
   catch {/* Merge any recoverable legacy progress below. */}
-  return mergeLearnerCurriculumState(current,readLegacyCurriculumState(learnerId));
+  try { return mergeLearnerCurriculumState(current,readLegacyCurriculumState(learnerId)); }
+  catch { return current; }
 }
 export function mergeLearnerCurriculumState(a:LearnerCurriculumState,b:LearnerCurriculumState):LearnerCurriculumState {
   const recordings=[...a.soundRecordings,...b.soundRecordings];
@@ -63,12 +67,14 @@ export function mergeLearnerCurriculumState(a:LearnerCurriculumState,b:LearnerCu
     const furthest=right.step>=left.step?right:left;
     return [key,{step:Math.max(left.step,right.step),spoken:[...new Set([...left.spoken,...right.spoken,...furthest.spoken])]}];
   }));
+  const latest=Date.parse(b.updatedAt)>=Date.parse(a.updatedAt)?b:a;
   return {schemaVersion:1,campOrientationStep:Math.max(a.campOrientationStep,b.campOrientationStep),guidedStops:normalizeGuidedStops([...a.guidedStops,...b.guidedStops]),
-    guidedActivities:{...a.guidedActivities,...b.guidedActivities},guidedRounds,carouselFocus:Date.parse(b.updatedAt)>=Date.parse(a.updatedAt)?b.carouselFocus:a.carouselFocus,
-    stickerBookOpened:a.stickerBookOpened||b.stickerBookOpened,soundRecordings:[...new Map(recordings.map(item=>[`${item.word}:${item.recordedAt}`,item])).values()].slice(-200),updatedAt:new Date().toISOString()};
+    guidedActivities:{...a.guidedActivities,...b.guidedActivities},guidedRounds,carouselFocus:latest.carouselFocus,
+    stickerBookOpened:a.stickerBookOpened||b.stickerBookOpened,soundRecordings:[...new Map(recordings.map(item=>[`${item.word}:${item.recordedAt}`,item])).values()].slice(-200),updatedAt:latest.updatedAt,
+    resetRevision:b.resetRevision??a.resetRevision,pendingSync:a.pendingSync===true||b.pendingSync===true};
 }
 export function saveLearnerCurriculumState(learnerId:number,state:LearnerCurriculumState,notify=true) {
-  const next={...state,updatedAt:new Date().toISOString()};
+  const next=notify?{...state,updatedAt:new Date().toISOString(),pendingSync:true}:state;
   localStorage.setItem(curriculumStateKey(learnerId),JSON.stringify(next));
   if(notify&&typeof window!=='undefined')window.dispatchEvent(new CustomEvent(CURRICULUM_STATE_CHANGED,{detail:{learnerId}}));
   return next;
@@ -78,7 +84,7 @@ export function resetLearnerBookStops(learnerId:number) {
   localStorage.removeItem(`readlr_first_reward_v1_${learnerId}`);
   localStorage.setItem(`readlr_aral_carousel_v1_${learnerId}`,'0');
   const state=readLearnerCurriculumState(learnerId);
-  return saveLearnerCurriculumState(learnerId,{...state,guidedStops:[],carouselFocus:0},false);
+  return saveLearnerCurriculumState(learnerId,{...state,guidedStops:[],carouselFocus:0,pendingSync:false},false);
 }
 export function patchLearnerCurriculumState(learnerId:number,patch:Partial<LearnerCurriculumState>) {
   return saveLearnerCurriculumState(learnerId,{...readLearnerCurriculumState(learnerId),...patch});
