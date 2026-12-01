@@ -2,10 +2,15 @@
 .book1-guide{position:fixed;inset:0;z-index:900;pointer-events:none}
 .book1-guide__shade{position:fixed;inset:0;background:rgba(18,24,38,.55);pointer-events:auto}
 .book1-guide__shade--look{background:transparent}
+.book1-hint~.book1-guide>.book1-hint__ring{display:none}
 .book1-guide__ok:disabled{opacity:.55;cursor:default}
-.book1-guide__ring{position:fixed;border:4px solid var(--sun);border-radius:14px;box-shadow:0 0 0 6px var(--tint-yellow);pointer-events:none}
-.book1-guide__hand{position:fixed;width:44px;height:44px;color:#fff;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
-.book1-guide__hand svg{width:44px;height:44px;fill:var(--accent);stroke:#fff}
+.book1-guide__shade--choose{z-index:900}
+.book1-guide-choose{position:fixed;z-index:901;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 32px));display:grid;justify-items:center;gap:14px;padding:20px;border-radius:16px;background:#fffdf5;color:#1F2430;border:3px solid var(--accent);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.book1-guide-choose h2{margin:0;font-size:22px;font-weight:600}
+.book1-guide-choose button{width:100%;min-height:64px;display:inline-flex;align-items:center;justify-content:center;gap:12px;border-radius:16px;border:2px solid var(--accent);background:#fff;color:var(--accent);font-size:20px;font-weight:600}
+.book1-guide-choose button svg{width:28px;height:28px}
+.book1-guide__bubble p svg{display:inline;width:20px;height:20px;margin-right:6px;vertical-align:-3px}
+.book1-guide__replay{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;border:2px solid var(--accent);background:#fff;color:var(--accent)}
 .book1-guide__bubble{position:fixed;width:min(320px,calc(100vw - 32px));display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:58px 12px 12px;border-radius:16px;background:#fffdf5;color:#1F2430;border:3px solid var(--accent);box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:auto}
 .book1-guide__bubble p{flex:1 1 140px;margin:0;font-size:18px;line-height:1.35;font-weight:600}
 .book1-guide__ok{min-width:48px;min-height:48px;display:inline-flex;align-items:center;gap:6px;padding:0 16px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:600}

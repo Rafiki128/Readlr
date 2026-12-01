@@ -1,0 +1,30 @@
+/* Book 1 idle hints: a bright starry frame, a pressing hand and a blank sample tile that never block the page. */
+.book1-hint{position:fixed;inset:0;z-index:890;pointer-events:none}
+.book1-hint__ring{position:fixed;border:6px solid var(--sun);border-radius:20px;outline:3px solid var(--accent);pointer-events:none;box-shadow:inset 0 0 0 3px #fffdf5,0 0 0 8px #fffdf5,0 0 26px 14px var(--sun);will-change:transform;animation:book1-hint-bounce 1.4s ease-in-out infinite}
+.book1-hint__star{position:absolute;width:30px;height:30px;fill:var(--sun);stroke:var(--accent);stroke-width:2;will-change:transform;animation:book1-hint-twinkle 1.4s ease-in-out infinite}
+.book1-hint__star.is-0{left:-20px;top:-20px}
+.book1-hint__star.is-1{right:-20px;top:-20px;animation-delay:-.35s}
+.book1-hint__star.is-2{right:-20px;bottom:-20px;animation-delay:-.7s}
+.book1-hint__star.is-3{left:-20px;bottom:-20px;animation-delay:-1.05s}
+.book1-hint__hand{position:fixed;z-index:901;width:44px;height:44px;pointer-events:none;will-change:transform}
+.book1-hint__hand.is-drag{animation:book1-hint-carry 2.4s ease-in-out infinite}
+.book1-hint__finger{position:absolute;inset:0;transform-origin:40% 12%;will-change:transform;animation:book1-hint-press 1.4s ease-in-out infinite}
+.book1-hint__hand.is-drag .book1-hint__finger{animation:book1-hint-grip 2.4s ease-in-out infinite}
+.book1-hint__finger svg{width:44px;height:44px;fill:var(--accent);stroke:#fff}
+.book1-hint__ripple{position:absolute;left:-14.4px;top:-26.7px;width:64px;height:64px;border:5px solid var(--accent);border-radius:50%;background:#FEF3C7;opacity:0;will-change:transform,opacity;animation:book1-hint-ripple 1.4s ease-out infinite}
+.book1-hint__hand.is-drag .book1-hint__ripple{animation-duration:2.4s}
+.book1-hint__sample{position:absolute;left:0;top:-10px;width:44px;height:44px;border:3px solid var(--accent);border-radius:12px;background:#fffdf5}
+.book1-hint__sample.is-slot{position:fixed;margin-top:-10px;border-style:dashed;background:rgba(255,253,245,.7);pointer-events:none}
+.book1-hint__arrow{position:fixed;width:48px;height:48px;stroke:var(--accent);stroke-width:3;pointer-events:none;display:none}
+.book1-hint__count{position:fixed;height:8px;border-radius:4px;background:#fffdf5;overflow:hidden}
+.book1-hint__count i{display:block;height:100%;background:var(--accent);transform-origin:left;transition:transform .2s linear}
+.book1-hint__spoken{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.book1-hint[data-hint-level="2"] .book1-hint__star{width:36px;height:36px}
+.book1-hint[data-hint-level="3"] .book1-hint__star{width:42px;height:42px}
+@keyframes book1-hint-bounce{50%{transform:scale(1.04)}}
+@keyframes book1-hint-twinkle{50%{transform:scale(.65) rotate(36deg)}}
+@keyframes book1-hint-press{0%,60%,100%{transform:scale(1.2)}35%{transform:scale(.85)}}
+@keyframes book1-hint-grip{0%,100%{transform:scale(1.2)}20%,75%{transform:scale(.95)}}
+@keyframes book1-hint-carry{0%,20%{transform:translate(0,0)}75%,100%{transform:translate(var(--dx),var(--dy))}}
+@keyframes book1-hint-ripple{0%,25%{transform:scale(.2);opacity:0}35%{transform:scale(.2);opacity:.9}65%,100%{transform:scale(1);opacity:0}}
+@media(prefers-reduced-motion:reduce){.book1-hint__ring,.book1-hint__star,.book1-hint__hand.is-drag,.book1-hint__hand .book1-hint__finger,.book1-hint__hand .book1-hint__ripple{animation:none}.book1-hint__arrow{display:block}.book1-hint__count i{transition:none}}
