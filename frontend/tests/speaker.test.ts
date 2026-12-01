@@ -66,7 +66,8 @@ test('first-time tour and Book 1 guide wait for Milo to finish before moving on'
   assert.match(tour, /reading-tour-skip/);
   const guide = readFileSync(new URL('../src/app/components/Book1Guide.tsx', import.meta.url), 'utf8');
   assert.match(guide, /book1-guide__ok" disabled=\{!heard\}/);
-  assert.match(guide, /\(!step\.interactive \|\| !heard\) && <div className="book1-guide__shade book1-guide__shade--look"/);
+  assert.match(guide, /!trying && <div className="book1-guide__shade book1-guide__shade--look"/);
+  assert.match(guide, /heard && <Book1WorkedExample/);
 });
 
 const EXEMPT =['hooks/speaker.ts', 'hooks/backgroundMusic.ts', 'app/components/AdminStudy.tsx'];

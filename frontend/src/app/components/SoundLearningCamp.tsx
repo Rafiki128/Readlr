@@ -425,7 +425,7 @@ export function CampSoundLesson({card,reviewMode,onBack,onFinish,onSupport,disab
           <div className="camp-word" aria-label={card.word}>
             {isFind ? (
               [...parts[0].split('').map(text=>({text,correct:false})),{text:parts[1],correct:true},...parts[2].split('').map(text=>({text,correct:false}))].map((piece,i)=>(
-                <button key={i} className={piece.correct&&findHint>=2?'is-hint':undefined} onClick={()=>{
+                <button key={i} data-book1-answer={piece.correct||undefined} className={piece.correct&&findHint>=2?'is-hint':undefined} onClick={()=>{
                   if(piece.correct){
                     if (isSentenceMode) {
                       setPhase('build-up');

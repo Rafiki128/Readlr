@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowUp, Pointer, Star } from 'lucide-react';
-import { BOOK1_IDLE_STEPS, IDLE_ASSIST, IDLE_BUSY, handPath, maxHintLevel, movesOn, nextIdleStep, type Box } from './book1IdleSteps';
-import { IDLE_HINT_TIMINGS, IdleHintTimer, isProgress } from './idleHintTimer';
+import { useEffect, useRef, useState } from 'react';
+import { Pointer, RotateCcw, Star } from 'lucide-react';
+import { BOOK1_IDLE_STEPS, IDLE_ASSIST, IDLE_BUSY, nextIdleStep, type Box, type IdleStep } from './book1IdleSteps';
+import { IdleHintTimer, isProgress } from './idleHintTimer';
+import { Book1WorkedExample, readBook1Example } from './Book1WorkedExample';
 import { microphoneOpen } from '../../hooks/backgroundMusic';
 import { speakerBusy } from '../../hooks/speaker';
 import { useMicrophonePermission } from '../../hooks/useMicrophonePermission';
@@ -16,11 +17,14 @@ export function boxOf(elements: Element[]): Box | null {
 }
 
 // Only controls the child can see count, so nothing inside a closed panel is ever lit up.
-export const shown = (selector: string) => [...document.querySelectorAll(selector)].filter(el => el.checkVisibility?.() ?? true);
+export const shown = (selector: string) => [...document.querySelectorAll(selector)].filter(el => {
+  const bounds = el.getBoundingClientRect();
+  return bounds.width > 0 && bounds.height > 0 && (el.checkVisibility?.({ visibilityProperty: true }) ?? true);
+});
 
 const within = (target: EventTarget | null, selector: string) => target instanceof Element && target.closest(selector) !== null;
 const canRecord = () => 'mediaDevices' in navigator && 'MediaRecorder' in window;
-const atCheckpoint = () => shown('.reading-round .reading-eyebrow').some(el => el.textContent === 'Word checkpoint');
+export const inBookCheckpoint = () => document.querySelector('[data-book-checkpoint]') !== null;
 // The page or task number, so moving on starts a new wait even when the same kind of control comes next.
 const place = () => shown('.album-page-controls span,.reading-heading>span,.book-blend-toolbar span,.camp-lesson-header>span').map(el => el.textContent).join();
 
@@ -31,39 +35,35 @@ export function HintRing({ box }: { box: Box }) {
   </div>;
 }
 
-/** A hand that presses, or drags a blank tile across, so no real piece or answer is shown. */
-export function HintHand({ from, to, area = false }: { from: Box; to?: Box | null; area?: boolean }) {
-  const { start, end, sample } = handPath(from, to, area, { width: window.innerWidth, height: window.innerHeight });
-  const dx = end ? end.x - start.x : 0, dy = end ? end.y - start.y : 0;
-  const place = (point: { x: number; y: number }) => ({ left: point.x - 44 * 0.4, top: point.y - 44 * 0.12 });
-  return <>
-    {end && <i className="book1-hint__sample is-slot" aria-hidden="true" style={place(end)} />}
-    {end && <ArrowUp className="book1-hint__arrow" aria-hidden="true" style={{ left: (start.x + end.x) / 2 - 24, top: (start.y + end.y) / 2 - 24, transform: `rotate(${Math.atan2(dy, dx) + Math.PI / 2}rad)` }} />}
-    <div className={`book1-hint__hand ${end ? 'is-drag' : ''}`} aria-hidden="true" style={{ ...place(start), '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties}>
-      {sample && <i className="book1-hint__sample" />}
-      <i className="book1-hint__ripple" />
-      <span className="book1-hint__finger"><Pointer /></span>
-    </div>
-  </>;
+/** A pressing hand over a single real control. Worked tiles use the same overlay. */
+export function HintHand({ from }: { from: Box }) {
+  const left = Math.max(2, Math.min(window.innerWidth - 50, (from.left + from.right) / 2 - 18));
+  const top = Math.max(2, Math.min(window.innerHeight - 46, from.bottom - 17));
+  return <div className="book1-hint__hand" aria-hidden="true" style={{ left, top }}>
+    <i className="book1-hint__ripple" />
+    <span className="book1-hint__finger"><Pointer /></span>
+  </div>;
 }
 
-/** Shows where and how to act after a while without progress; the only thing it presses is Continue after an answered practice task. */
-export function Book1IdleHints({ hold, knowHow }: { hold: boolean; knowHow: boolean }) {
+type Hint = { key: string; step: IdleStep; box: Box; to: Box | null; example: ReturnType<typeof readBook1Example>; mode: 'playing' | 'replay' };
+
+/** One automatic demo, followed by optional replay after an actual attempt. */
+export function Book1IdleHints({ hold }: { hold: boolean }) {
   const [timer] = useState(() => new IdleHintTimer());
-  const [hint, setHint] = useState<{ level: number; label: string; area: boolean; box: Box; to: Box | null; filled: number | null; hand: boolean } | null>(null);
+  const [hint, setHint] = useState<Hint | null>(null);
+  const seen = useRef(new Map<string, 'shown' | 'tried'>());
   const micDenied = useMicrophonePermission() === 'denied';
   const micFailed = useRef(false);
   const micTried = useRef(0);
   const lastPlace = useRef('');
 
   useEffect(() => {
-    let scrolledFor = '';
+    if (hold) { timer.reset(); setHint(null); return; }
+    let press: { x: number; y: number } | null = null;
     const tick = () => {
-      // The learner's turn starts fresh after the choice or a demo.
-      if (hold) timer.reset();
       const here = place();
       if (here !== lastPlace.current) { lastPlace.current = here; micFailed.current = false; micTried.current = 0; }
-      const busy = hold || document.hidden || speakerBusy() || microphoneOpen() || document.querySelector(IDLE_BUSY) !== null;
+      const busy = !!press || document.hidden || speakerBusy() || microphoneOpen() || inBookCheckpoint() || document.querySelector(IDLE_BUSY) !== null;
       const micReady = shown(BOOK1_IDLE_STEPS.find(item => item.id === 'mic')!.when).length > 0;
       // Back to a ready mic with no recording to play means the attempt did not work.
       if (micTried.current && !busy && micReady && Date.now() - micTried.current > 1000) {
@@ -72,26 +72,26 @@ export function Book1IdleHints({ hold, knowHow }: { hold: boolean; knowHow: bool
       }
       const step = nextIdleStep(selector => shown(selector).length > 0, micDenied || micFailed.current || !canRecord());
       const key = step && `${step.id}|${here}`;
-      const checkpoint = atCheckpoint();
-      const counting = movesOn(step, checkpoint);
-      const waitedLevel =timer.tick(Date.now(), { step: key, busy, maxLevel: maxHintLevel({ checkpoint, knowHow }) });
-      if (step && counting && !busy && timer.waited >= IDLE_HINT_TIMINGS.autoNextMs) { (shown(step.action)[0] as HTMLElement).click(); return; }
-      // Continue is lit at once so it can be tapped sooner than it moves on.
-      const level = step?.autoNext ? Math.max(1, waitedLevel) : waitedLevel;
-      let box = step && level && !busy ? boxOf(shown(step.ring)) : null;
-      if (!step || !box) { if (!level) scrolledFor = ''; setHint(null); return; }
-      // Brings a control below the fold on screen once, when its first hint appears.
-      if (scrolledFor !== key) {
-        scrolledFor = key!;
-        if (box.top < 0 || box.bottom > window.innerHeight) {
-          shown(step.ring)[0].scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-          box = boxOf(shown(step.ring)) ?? box;
-        }
+      const ready = timer.tick(Date.now(), { step: key, busy });
+      if (!step || !key || !ready) { setHint(null); return; }
+      const history = seen.current.get(key);
+      const first = history === undefined;
+      const elements = shown(step.ring);
+      let box = boxOf(elements);
+      if (!box) return;
+      if (first && (box.top < 0 || box.bottom > window.innerHeight)) {
+        (elements[0].closest('.book-blend-board') ?? elements[0]).scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        box = boxOf(elements) ?? box;
       }
-      const next = { level, label: step.label, area: Boolean(step.area), box, to: step.dragTo ? boxOf(shown(step.dragTo)) : null, filled: counting ? timer.waited / IDLE_HINT_TIMINGS.autoNextMs : null, hand: !counting && waitedLevel > 0 };
-      setHint(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+      if (first) seen.current.set(key, 'shown');
+      const measured = { key, step, box, to: step.dragTo ? boxOf(shown(step.dragTo)) : null, example: readBook1Example(step.id) };
+      setHint(current => {
+        const playing = first || (current?.key === key && current.mode === 'playing');
+        if (!playing && history !== 'tried') return null;
+        const next: Hint = { ...measured, mode: playing ? 'playing' : 'replay' };
+        return JSON.stringify(current) === JSON.stringify(next) ? current : next;
+      });
     };
-    let press: { x: number; y: number } | null = null;
     const onEvent = (event: Event) => {
       const { type, target } = event;
       const pointer = event as PointerEvent;
@@ -99,9 +99,13 @@ export function Book1IdleHints({ hold, knowHow }: { hold: boolean; knowHow: bool
       const step = nextIdleStep(selector => shown(selector).length > 0, micDenied || micFailed.current || !canRecord());
       if (type === 'pointerdown') { press = step?.dragTo && within(target, step.action) ? { x: pointer.clientX, y: pointer.clientY } : null; return; }
       const moved = press && type === 'pointermove' ? Math.hypot(pointer.clientX - press.x, pointer.clientY - press.y) : 0;
-      // While Continue is counting down, any tap or key means the learner is still busy here.
-      const onAction = Boolean(step && (step.autoNext || within(target, step.action))) || within(target, IDLE_ASSIST);
-      if (!isProgress({ type, key: (event as KeyboardEvent).key, onAction, onDrag: press !== null, moved })) return;
+      const onTask = Boolean(step && within(target, step.action));
+      const action = { type, key: (event as KeyboardEvent).key, onDrag: press !== null, moved };
+      if (!isProgress({ ...action, onAction: onTask || within(target, IDLE_ASSIST) })) return;
+      if (step && isProgress({ ...action, onAction: onTask })) {
+        const key = `${step.id}|${place()}`;
+        if (seen.current.has(key)) seen.current.set(key, 'tried');
+      }
       if (type === 'click' && within(target, BOOK1_IDLE_STEPS.find(item => item.id === 'mic')!.when)) micTried.current = Date.now();
       timer.reset();
       setHint(null);
@@ -118,14 +122,31 @@ export function Book1IdleHints({ hold, knowHow }: { hold: boolean; knowHow: bool
       window.removeEventListener('resize', tick);
       document.removeEventListener('scroll', tick, true);
     };
-  }, [hold, knowHow, micDenied, timer]);
+  }, [hold, micDenied, timer]);
 
-  return <>
-    <p className="book1-hint__spoken" role="status">{hint?.level === 3 ? hint.label : ''}</p>
-    {hint && <div className="book1-hint" data-hint-level={hint.level} aria-hidden="true">
+  const playing = hint?.mode === 'playing';
+  const finish = () => setHint(current => {
+    if (current?.mode !== 'playing') return current;
+    return seen.current.get(current.key) === 'tried' ? { ...current, mode: 'replay' } : null;
+  });
+  useEffect(() => {
+    if (!playing || hint?.example) return;
+    const timeout = window.setTimeout(finish, 1800);
+    return () => window.clearTimeout(timeout);
+  }, [playing, hint?.key, !!hint?.example]);
+
+  if (hold || !hint) return null;
+  return <div className="book1-hint" data-book1-idle={hint.step.id}>
+    {playing && <>
       {[hint.box, hint.to].map((box, i) => box && <HintRing key={i} box={box} />)}
-      {hint.filled !== null && <div className="book1-hint__count" style={{ left: hint.box.left + 8, top: hint.box.bottom - 15, width: hint.box.right - hint.box.left - 16 }}><i style={{ transform: `scaleX(${hint.filled})` }} /></div>}
-      {hint.hand && <HintHand from={hint.box} to={hint.to} area={hint.area} />}
-    </div>}
-  </>;
+      <p className="book1-hint__spoken" role="status">{hint.step.label}</p>
+    </>}
+    {playing && (hint.example
+      ? <Book1WorkedExample key={hint.key} example={hint.example} onDone={finish} />
+      : !hint.step.area && !hint.to && <HintHand from={hint.box} />)}
+    {!playing && <button type="button" className="book1-guide-again book1-hint__again" onClick={() => {
+      if (hint.box.top < 0 || hint.box.bottom > window.innerHeight) shown(hint.step.ring)[0]?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      setHint(current => current ? { ...current, mode: 'playing' } : current);
+    }}><RotateCcw aria-hidden="true" />Show me again</button>}
+  </div>;
 }
