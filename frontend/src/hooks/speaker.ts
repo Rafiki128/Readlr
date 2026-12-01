@@ -10,6 +10,9 @@ let gap: ReturnType<typeof setTimeout> | null = null;
 
 const aborted = () => new DOMException("Stopped", "AbortError");
 
+/** True while a sound plays, waits its turn, or sits in the gap between two. */
+export const speakerBusy = () => Boolean(current || gap || queue.length);
+
 /** True while a tap or key press is being handled, so the sound it starts answers the child at once. */
 export function fromTap() {
   const event = (globalThis as { event?: Event }).event;
