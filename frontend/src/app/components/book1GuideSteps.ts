@@ -1,4 +1,4 @@
-export type GuideStepId = 'turn-page' | 'first-stop' | 'hear' | 'find-letter' | 'mic' | 'drag-letter' | 'sort-picture' | 'help';
+export type GuideStepId = 'turn-page' | 'first-stop' | 'hear' | 'find-letter' | 'mic' | 'blend-hear' | 'drag-letter' | 'sort-picture' | 'train' | 'help';
 
 export interface GuideStep {
   id: GuideStepId;
@@ -16,12 +16,13 @@ export interface GuideStep {
 export const BOOK1_GUIDE_STEPS: readonly GuideStep[] = [
   { id: 'turn-page', target: '[aria-label="Next page"]:not(:disabled)', line: 'Tap the arrow to turn the page.', gesture: 'tap', interactive: true },
   { id: 'first-stop', target: '.book-map-stop:not(.is-done):not(:disabled)', line: 'Tap the glowing stop to start.', gesture: 'tap', interactive: true },
-  { id: 'hear', target: '.camp-lesson .world-primary:has(.lucide-volume-2)', line: 'Tap here to hear the word.', gesture: 'tap', interactive: true },
-  { id: 'find-letter', target: '.camp-word:has(button)', ring: '.camp-word button', line: 'Tap the letter in the word.', gesture: 'tap', interactive: true },
-  { id: 'mic', target: '.camp-record', line: 'Tap the mic, then say the word.', gesture: 'tap', interactive: true },
+  { id: 'hear', target: '.camp-lesson .world-primary:not(:disabled):has(.lucide-volume-2)', line: 'Tap here to hear the word.', gesture: 'tap', interactive: true },
+  { id: 'find-letter', target: '.camp-word button[data-book1-answer]', line: 'Watch me tap the right letter.', gesture: 'tap', interactive: true },
+  { id: 'mic', target: '.camp-record:not(:disabled)', line: 'Tap the mic. Then say the word.', gesture: 'tap', interactive: true },
+  { id: 'blend-hear', target: '.book-blending-lesson .book-sequential-action .world-primary:not(:disabled):has(.lucide-volume-2)', line: 'Tap here to hear the sounds.', gesture: 'tap', interactive: true },
   { id: 'drag-letter', target: '.book-sound-join:has([role=button][tabindex="0"])', ring: '.book-sound-join [role=button]', line: 'Drag the letter into the box.', gesture: 'drag', dragTo: '.blend-word-dock', doneWhen: '[data-blend-slot].has-letter', interactive: true },
-  // The demo carries a blank tile between the two areas, so no picture is shown going to its basket.
   { id: 'sort-picture', target: '.gate-orchard .gate-pictures:has(.gate-piece)', ring: '.gate-orchard .gate-piece', line: 'Drag the picture to its letter.', gesture: 'drag', dragTo: '.gate-orchard .gate-basket', doneWhen: '.gate-orchard .gate-basket.is-filled', interactive: true },
+  { id: 'train', target: '.gate-letter-bank .gate-piece:not(:disabled)', ring: '.gate-letter-bank .gate-piece', line: 'Put the letters on the train.', gesture: 'drag', dragTo: '.gate-carriage', doneWhen: '.gate-carriage.is-filled', interactive: true },
   { id: 'help', target: '.reading-round-footer .reading-help-button:has(.lucide-lightbulb)', line: 'Stuck? Tap the light for help.', gesture: 'tap', interactive: false },
 ];
 

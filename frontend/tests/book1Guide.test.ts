@@ -5,7 +5,7 @@ import { BOOK1_GUIDE_SKIPPED, BOOK1_GUIDE_STEPS, guideKey, guideProgress, guideS
 
 const step = (id: GuideStepId) => BOOK1_GUIDE_STEPS.find(item => item.id === id)!;
 const onScreen = (...ids: GuideStepId[]) => (selector: string) => ids.some(id => step(id).target === selector);
-const ALL: GuideStepId[] = ['turn-page', 'first-stop', 'hear', 'find-letter', 'mic', 'drag-letter', 'sort-picture', 'help'];
+const ALL: GuideStepId[] = ['turn-page', 'first-stop', 'hear', 'find-letter', 'mic', 'blend-hear', 'drag-letter', 'sort-picture', 'train', 'help'];
 
 test('steps run in the agreed order', () => {
   assert.deepEqual(BOOK1_GUIDE_STEPS.map(item => item.id), ALL);
@@ -25,7 +25,7 @@ test('only the help step is look-only and the drag step drags into a box', () =>
   assert.equal(step('drag-letter').doneWhen, '[data-blend-slot].has-letter');
 });
 
-test('the orchard step shows no picture or basket in particular and ends when any picture is sorted', () => {
+test('the orchard tour leaves progress to the real action', () => {
   const sort = step('sort-picture');
   assert.equal(sort.line, 'Drag the picture to its letter.');
   assert.equal(sort.gesture, 'drag');
@@ -70,14 +70,14 @@ test('skipped, finished or nothing on screen means no step', () => {
   assert.equal(nextGuideStep(new Set(), false, () => false), null);
 });
 
-test('answer steps light the whole area, so a demo never shows the answer', () => {
-  for (const id of ['find-letter', 'drag-letter', 'sort-picture'] as const) {
-    assert.doesNotMatch(step(id).target.replace(/:has\(.*\)$/, ''), /button|gate-piece|\[role/, id);
-  }
+test('find-letter points to the marked answer in guided practice', () => {
+  assert.equal(step('find-letter').target, '.camp-word button[data-book1-answer]');
 });
 
 test('the hear step ignores Find the sound and Return to my trail', () => {
-  assert.equal(step('hear').target, '.camp-lesson .world-primary:has(.lucide-volume-2)');
+  assert.equal(step('hear').target, '.camp-lesson .world-primary:not(:disabled):has(.lucide-volume-2)');
+  assert.match(step('blend-hear').target, /^\.book-blending-lesson.+:not\(:disabled\):has\(\.lucide-volume-2\)$/);
+  assert.equal(nextGuideStep(new Set<GuideStepId>(['hear']), false, onScreen('blend-hear'))?.id, 'blend-hear');
 });
 
 const fresh = { done: new Set<GuideStepId>(), skipped: false };
@@ -102,7 +102,7 @@ test('a progress reset asks again', () => {
 });
 
 test('the box fits the letters, not the whole row', () => {
-  assert.equal(step('find-letter').ring, '.camp-word button');
+  assert.equal(step('find-letter').ring ?? step('find-letter').target, '.camp-word button[data-book1-answer]');
   assert.equal(step('drag-letter').ring, '.book-sound-join [role=button]');
 });
 

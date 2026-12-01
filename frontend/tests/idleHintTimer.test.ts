@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { IDLE_HINT_TIMINGS, IdleHintTimer, isProgress } from '../src/app/components/idleHintTimer.ts';
+import { BOOK1_IDLE_HINT_MS, IdleHintTimer, isProgress } from '../src/app/components/idleHintTimer.ts';
 
-type State = { step: string | null; busy: boolean; maxLevel: number };
-const ready: State = { step: 'hear', busy: false, maxLevel: 3 };
+type State = { step: string | null; busy: boolean };
+const ready: State = { step: 'hear', busy: false };
 // Advances in 200 ms ticks, like the component.
 function runner() {
   const timer = new IdleHintTimer();
@@ -12,77 +12,58 @@ function runner() {
   return {
     timer,
     run(ms: number, state: State = ready) {
-      let level = 0;
-      for (const end = now + ms; now < end;) { now += 200; level = timer.tick(now, state); }
-      return { level };
+      let due = false;
+      for (const end = now + ms; now < end;) { now += 200; due = timer.tick(now, state); }
+      return due;
     },
-    jump(ms: number) { now += ms; return { level: timer.tick(now, ready) }; },
+    jump(ms: number) { now += ms; return timer.tick(now, ready); },
   };
 }
 
-test('the approved timings are the defaults', () => {
-  assert.deepEqual(IDLE_HINT_TIMINGS, { levels: [8000, 16000, 26000], autoNextMs: 6000 });
-});
-
-test('hints grow at 8, 16 and 26 seconds', () => {
+test('the hint is ready after five seconds, not before', () => {
+  assert.equal(BOOK1_IDLE_HINT_MS, 5000);
   const { run } = runner();
-  assert.equal(run(7800).level, 0);
-  assert.equal(run(200).level, 1);
-  assert.equal(run(7800).level, 1);
-  assert.equal(run(200).level, 2);
-  assert.equal(run(9800).level, 2);
-  assert.deepEqual(run(200), { level: 3 });
-});
-
-test('the wait so far is readable, so Continue can move on by itself', () => {
-  const { timer, run } = runner();
-  run(6000);
-  assert.equal(timer.waited, 6000);
-  timer.reset();
-  assert.equal(timer.waited, 0);
+  assert.equal(run(4800), false);
+  assert.equal(run(200), true);
 });
 
 test('a progress action starts again from zero', () => {
   const { timer, run } = runner();
   run(20000);
   timer.reset();
-  assert.equal(run(7800).level, 0);
-  assert.equal(run(200).level, 1);
+  assert.equal(run(5000), false);
+  assert.equal(run(200), true);
 });
 
 test('a new step clears the hint', () => {
   const { run } = runner();
   run(20000);
-  assert.equal(run(200, { ...ready, step: 'mic' }).level, 0);
+  assert.equal(run(200, { ...ready, step: 'mic' }), false);
 });
 
-test('busy time is not counted and the elapsed time is kept', () => {
+test('narration or recording requires a fresh five seconds when the board is ready', () => {
   const { run } = runner();
-  run(7000);
-  assert.equal(run(60000, { ...ready, busy: true }).level, 0);
-  assert.equal(run(800).level, 0);
-  assert.equal(run(200).level, 1);
+  run(4600);
+  assert.equal(run(60000, { ...ready, busy: true }), false);
+  assert.equal(run(5000), false);
+  assert.equal(run(200), true);
 });
 
-test('a control that is briefly unavailable pauses instead of resetting', () => {
+test('a disabled control cannot demonstrate until it has been ready for five seconds', () => {
   const { run } = runner();
-  run(7000);
-  assert.deepEqual(run(5000, { ...ready, step: null }), { level: 0 });
-  assert.equal(run(1000).level, 1);
-});
-
-test('a capped step never goes past level 2', () => {
-  const { run } = runner();
-  assert.deepEqual(run(120000, { ...ready, maxLevel: 2 }), { level: 2 });
+  run(4600);
+  assert.equal(run(5000, { ...ready, step: null }), false);
+  assert.equal(run(5000), false);
+  assert.equal(run(200), true);
 });
 
 test('a sleeping device does not jump ahead', () => {
-  assert.equal(runner().jump(600000).level, 0);
+  assert.equal(runner().jump(600000), false);
 });
 
 test('a fresh timer, as after leaving Book 1, starts at zero', () => {
   runner().run(30000);
-  assert.equal(new IdleHintTimer().tick(999999, ready), 0);
+  assert.equal(new IdleHintTimer().tick(999999, ready), false);
 });
 
 const none = { onAction: false, onDrag: false, moved: 0 };

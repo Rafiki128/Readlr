@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Eye, Pointer, RotateCcw, ThumbsUp, X } from 'lucide-react';
 import { guideChosenKey, guideKey, guideProgress, guideSkippedKey, needsGuideChoice, nextGuideStep, type GuideStep, type GuideStepId } from './book1GuideSteps';
-import { Book1IdleHints, HintHand, HintRing, boxOf, shown } from './Book1IdleHints';
+import { Book1IdleHints, HintHand, HintRing, boxOf, inBookCheckpoint, shown } from './Book1IdleHints';
+import { Book1WorkedExample, readBook1Example } from './Book1WorkedExample';
 import type { Box } from './book1IdleSteps';
 import { CharacterCompanion } from './CharacterCompanion';
 import { GrownUpConfirm } from './GrownUpConfirm';
@@ -20,7 +21,7 @@ function targets(step: GuideStep): Element[] {
 }
 
 // Long enough to see the demo once before the learner's turn.
-const DEMO_MS = 2400;
+const TAP_DEMO_MS = 1600;
 // Silence that means the book's own audio has really finished.
 const QUIET_MS = 800;
 const pageLabel = () => document.querySelector('.album-page-controls span')?.textContent;
@@ -58,13 +59,16 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
       // The choice waits for the book page and for its audio to finish.
       if (speakerBusy() || !document.querySelector('.chronicle-volume')) quietSince.current = Date.now();
       else if (choosing && Date.now() - quietSince.current >= QUIET_MS) setQuiet(true);
-      const next = choosing ? null : nextGuideStep(progress.done, progress.skipped, selector => shown(selector).length > 0);
+      const next = choosing || inBookCheckpoint() ? null : nextGuideStep(progress.done, progress.skipped, selector => shown(selector).length > 0);
       const area = next && boxOf(targets(next));
       if (!next || !area) { stable.current = null; setStep(null); setBox(null); return; }
       const key = `${Math.round(area.left)},${Math.round(area.top)},${Math.round(area.right)},${Math.round(area.bottom)}`;
       if (stable.current?.id !== next.id || stable.current.key !== key) {
         // A new step brings its control on screen first, since page arrows can sit below the fold on phones.
-        if (stable.current?.id !== next.id) document.querySelector(next.target)?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        if (stable.current?.id !== next.id && (area.top < 16 || area.bottom > window.innerHeight - 16)) {
+          const target = shown(next.target)[0];
+          (target?.closest('.book-blend-board') ?? target)?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        }
         stable.current = { id: next.id, since: Date.now(), key }; if (step?.id !== next.id) setStep(null); return;
       }
       // A new demo waits until the activity has finished talking.
@@ -82,38 +86,57 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
     if (keep) remember(learnerId, guideKey(id, resetEpoch));
   }
 
+  const focus = step && box ? readBook1Example(step.id) : null;
+  const picture = focus?.kind === 'sequence' && focus.moves[0].piece.kind === 'picture' ? focus.moves[0].piece.text : '';
+  const line = focus?.kind === 'tap' ? `Watch me tap ${focus.piece.text}.`
+    : picture ? `Watch ${picture} go into the ${picture[0]} basket.` : step?.line;
+  const trying = Boolean(step?.interactive && watched.has(step.id));
+  const [heardLine, setHeardLine] = useState<string>();
+  const say = useMiloInstruction(trying ? 'Now you try.' : line, setHeardLine);
+  const heard = heardLine === line;
+  const handOff = () => {
+    if (step) setWatched(current => new Set([...current, step.id]));
+  };
+
   // The real action finishes the step: using an enabled control by tap or key, swiping the page, or the expected result appearing.
   useEffect(() => {
-    if (!step || !step.interactive) return;
+    if (!step || !trying) return;
     const page = pageLabel();
+    const filled = step.doneWhen ? document.querySelectorAll(step.doneWhen).length : 0;
     const onTap = (event: MouseEvent) => {
-      const control = (event.target as Element).closest('button,[role=button]');
+      const control = (event.target as Element).closest('button:not(:disabled),[role=button]');
       if (step.doneWhen || !control) return;
-      const hit = targets(step).some(el => el.contains(control));
-      if (hit) window.setTimeout(() => finish(step.id), 0);
+      const hit = targets(step).some(el => el === control || el.contains(control));
+      if (hit) finish(step.id);
     };
-    const watch = step.doneWhen ? window.setInterval(() => { if (document.querySelector(step.doneWhen!)) finish(step.id); }, 200)
+    const watch = step.doneWhen ? window.setInterval(() => { if (document.querySelectorAll(step.doneWhen!).length > filled) finish(step.id); }, 150)
       : step.id === 'turn-page' ? window.setInterval(() => { const now = pageLabel(); if (now && now !== page) finish(step.id); }, 200) : 0;
     document.addEventListener('click', onTap, true);
     return () => { document.removeEventListener('click', onTap, true); if (watch) window.clearInterval(watch); };
-  }, [step]);
-
-  const [heardLine, setHeardLine] = useState<string>();
-  const say = useMiloInstruction(step?.line, setHeardLine);
-  const heard = heardLine === step?.line;
-  const trying = Boolean(step?.interactive && watched.has(step.id));
+  }, [step, trying]);
 
   // After the demo and Milo's line, control goes back to the learner.
   useEffect(() => {
-    if (!step?.interactive || !heard || trying) return;
-    const timer = window.setTimeout(() => setWatched(current => new Set([...current, step.id])), DEMO_MS);
+    if (!step?.interactive || !heard || trying || focus) return;
+    const timer = window.setTimeout(handOff, TAP_DEMO_MS);
     return () => window.clearTimeout(timer);
-  }, [step, heard, trying]);
+  }, [step, heard, trying, !!focus]);
+
+  useEffect(() => {
+    if (!step || trying) return;
+    const block = (event: KeyboardEvent) => {
+      if (['Enter', ' '].includes(event.key) && event.target instanceof Element && !event.target.closest('.book1-guide,[role=alertdialog]')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('keydown', block, true);
+    return () => document.removeEventListener('keydown', block, true);
+  }, [step, trying]);
 
   function watchAgain(id: GuideStepId) {
     setHeardLine(undefined);
     setWatched(current => new Set([...current].filter(item => item !== id)));
-    say();
   }
 
   function choose(show: boolean) {
@@ -135,7 +158,7 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
 
   // On the cover the only tour step is turning the page, so once that is done the tour can be asked for again.
   const showAgain = (progress.skipped || progress.done.has('turn-page')) && onCover && !step;
-  const hints = <Book1IdleHints hold={choosing || Boolean(step && box && !trying)} knowHow={progress.skipped} />;
+  const hints = <Book1IdleHints hold={choosing || Boolean(step && box) || confirm || showAgain} />;
 
   if (!step || !box) {
     return <>{hints}
@@ -154,20 +177,23 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
 
   const w = window.innerWidth, h = window.innerHeight;
   const hole = `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${box.left}px ${box.top}px,${box.right}px ${box.top}px,${box.right}px ${box.bottom}px,${box.left}px ${box.bottom}px,${box.left}px ${box.top}px)`;
-  const bubbleAbove = box.top > h - box.bottom;
-  const bubbleStyle = bubbleAbove ? { bottom: Math.max(12, h - box.top + 16) } : { top: Math.min(h - 12, box.bottom + 16) };
-  const from = boxOf(step.ring ? shown(step.ring) : shown(step.target).slice(0, 1));
-  const to = step.dragTo ? boxOf(shown(step.dragTo)) : null;
+  const above = Math.max(0, box.top), below = Math.max(0, h - box.bottom);
+  const bubbleStyle = above >= below
+    ? { bottom: Math.max(12, Math.min(h - 156, h - box.top + 14)) }
+    : { top: Math.max(12, Math.min(h - 156, box.bottom + 14)) };
+  const from = boxOf(shown(step.target).slice(0, 1));
 
   return <>{hints}
     <div className="book1-guide" role="dialog" aria-modal="false" aria-label="Book guide">
       {!trying && <div className="book1-guide__shade" style={{ clipPath: hole }} />}
-      {(!step.interactive || !heard) && <div className="book1-guide__shade book1-guide__shade--look" />}
+      {!trying && <div className="book1-guide__shade book1-guide__shade--look" />}
       <HintRing box={box} />
-      {from && !trying && <HintHand key={step.id} from={from} to={to} area={step.id === 'find-letter'} />}
+      {!trying && (focus
+        ? heard && <Book1WorkedExample key={step.id} example={focus} speakWord onDone={handOff} />
+        : from && !step.dragTo && <HintHand key={step.id} from={from} />)}
       <div className="book1-guide__bubble" style={{ ...bubbleStyle, left: Math.max(16, Math.min(w - 336, (box.left + box.right) / 2 - 160)) }}>
         <CharacterCompanion size={56} state="idle" />
-        <p role="status">{trying ? <><Pointer aria-hidden="true" />Now you try.</> : step.line}</p>
+        <p role="status">{trying ? <><Pointer aria-hidden="true" />Now you try.</> : line}</p>
         {trying ? <button type="button" className="book1-guide__replay" aria-label="Show me again" onClick={() => watchAgain(step.id)}><RotateCcw aria-hidden="true" /></button> : <HearMiloButton onClick={say} />}
         {!step.interactive && <button type="button" className="book1-guide__ok" disabled={!heard} onClick={() => finish(step.id)}><ThumbsUp aria-hidden="true" />OK</button>}
         <button type="button" className="book1-guide__skip" onClick={() => setConfirm(true)} aria-label="Skip the guide"><X aria-hidden="true" /><span>Skip tour</span></button>
