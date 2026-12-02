@@ -467,7 +467,9 @@ try{
 if(!live.current)return;
     let captured=false;
     try {
-      const blob=await recorder.capture(setSeconds,async()=>{if(live.current){setRecording(true);setMessage(lanternPractice?'Speak now. Milo is listening.':'Milo is listening...');}});
+      const blob=await recorder.capture(setSeconds,async()=>{if(live.current){setRecording(true);setMessage(lanternPractice?'Speak now. Milo is listening.':'Milo is listening...');}}, {
+        endOnSilence:chapter.id==='gate'&&!checkpoint?'short-word':false,
+      });
       if(!live.current)return;
       captured=true;
       setRecording(false);setClip(URL.createObjectURL(blob));setMessage('Checking your word...');

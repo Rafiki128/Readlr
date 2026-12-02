@@ -81,6 +81,8 @@ test("learner-scoped keys and no persistent guest data",()=> {
 test("quiet, short, or empty capture never wins",()=> {
   assert.equal(cvcHasVoice(0,0,20000),false);
   assert.equal(cvcHasVoice(.03,2,20000),false);
+  assert.equal(cvcHasVoice(.03,3,20000),false);
+  assert.equal(cvcHasVoice(.03,4,20000),true);
   assert.equal(cvcHasVoice(.03,8,0),false);
   assert.equal(cvcHasVoice(.03,8,20000),true);
 });
