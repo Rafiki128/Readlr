@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cvcHasVoice } from "../app/components/cvcContent";
+import { CVC_MIN_VOICED_FRAMES, cvcHasVoice } from "../app/components/cvcContent";
 
 export function useCvcRecorder(telemetry?: { begin: () => void; finish: (outcome: "voice_detected" | "silence" | "error" | "interrupted") => void }) {
   const cancel = useRef<(() => void) | null>(null);
@@ -7,8 +7,8 @@ export function useCvcRecorder(telemetry?: { begin: () => void; finish: (outcome
   const generation = useRef(0);
   function stop() { generation.current++; cancel.current?.(); cancel.current = null; }
   useEffect(() => stop, []);
-  /** `endOnSilence` stops shortly after the learner finishes speaking instead of always recording the full window. */
-  async function capture(onTick:(remaining:number)=>void, beforeStart:()=>Promise<void>, options:{endOnSilence?:boolean; maxMs?:number; acceptQuiet?:boolean; onLevel?:(volume:number)=>void}={}):Promise<Blob> {
+  /** `short-word` uses the same minimum voiced frames for early stop and clip validation. */
+  async function capture(onTick:(remaining:number)=>void, beforeStart:()=>Promise<void>, options:{endOnSilence?:boolean|'short-word'; maxMs?:number; acceptQuiet?:boolean; onLevel?:(volume:number)=>void}={}):Promise<Blob> {
     stop();
     const run = generation.current;
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("This browser cannot record. You can practice without the microphone.");
@@ -56,6 +56,7 @@ export function useCvcRecorder(telemetry?: { begin: () => void; finish: (outcome
           recorder!.start();
           telemetry?.begin();
           const maxMs=options.maxMs??4000;
+          const earlyStopFrames=options.endOnSilence==='short-word'?CVC_MIN_VOICED_FRAMES:6;
           const start = Date.now(); onTick(Math.ceil(maxMs/1000));
           let lastVoice = 0;
           const end = () => {
@@ -71,7 +72,7 @@ export function useCvcRecorder(telemetry?: { begin: () => void; finish: (outcome
             peak=Math.max(peak,rms); if(rms>=.018) { frames++; lastVoice=Date.now(); }
             onTick(Math.max(1,Math.ceil((maxMs-Date.now()+start)/1000)));
             // Enough voiced frames to pass the voice check, followed by 700 ms of quiet.
-            if(options.endOnSilence && frames>=6 && lastVoice && Date.now()-lastVoice>700 && recorder?.state==="recording") { clearInterval(sampling); end(); }
+            if(options.endOnSilence && frames>=earlyStopFrames && lastVoice && Date.now()-lastVoice>700 && recorder?.state==="recording") { clearInterval(sampling); end(); }
           },50);
           ending=setTimeout(end,maxMs);
         }).catch(error=>finish(error instanceof Error ? error : new Error("Please allow the microphone and try again.")));

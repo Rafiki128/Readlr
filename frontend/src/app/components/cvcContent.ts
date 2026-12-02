@@ -65,7 +65,8 @@ export function cvcChoices(lesson:CvcLesson):string[] {
   const options = [correct, lesson.from?.[index] || alternatives[0], alternatives[1]];
   return [...new Set(options)].sort();
 }
-export function cvcHasVoice(peak:number, frames:number, bytes:number) { return peak >= .018 && frames >= 4 && bytes > 1000; }
+export const CVC_MIN_VOICED_FRAMES = 4;
+export function cvcHasVoice(peak:number, frames:number, bytes:number) { return peak >= .018 && frames >= CVC_MIN_VOICED_FRAMES && bytes > 1000; }
 export function cvcReadyLine(word:string) { return `Say ${word} with me. Ready? Go!`; }
 
 export function cvcLetterTray(lesson:CvcLesson) {
