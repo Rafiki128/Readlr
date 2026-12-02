@@ -37,6 +37,7 @@ import { ClassroomMessage } from "./components/ClassroomMessage";
 import { ClassroomNotice } from "./components/ClassroomNotice";
 import { ReadingJourney } from './components/ReadingJourney';
 import { Book1Guide } from './components/Book1Guide';
+import { BookResourceDownloads } from './components/BookResourceDownloads';
 import { ReadingReview } from './components/ReadingReview';
 import { GameLevel } from "./components/GameLevel";
 import { StoryScene } from "./components/StoryScene";
@@ -384,7 +385,8 @@ function AppContent() {
   const curriculumState = useLearnerCurriculumState(learnerId, token, expireSession);
   const [worldTourOpen,setWorldTourOpen]=useState(false);
   const [replayCampOrientation,setReplayCampOrientation]=useState(false);
-  useEffect(()=>{setWorldTourOpen(false);setReplayCampOrientation(false);},[learnerId]);
+  const [bookDownloadsOpen,setBookDownloadsOpen]=useState(false);
+  useEffect(()=>{setWorldTourOpen(false);setReplayCampOrientation(false);setBookDownloadsOpen(false);},[learnerId]);
   useEffect(()=>{
     if(currentScreen==='stage-selection'&&learnerId&&!curriculumState.loading&&shouldShowWorldTour(curriculumState.state,freshLogin))setWorldTourOpen(true);
   },[currentScreen,learnerId,curriculumState.loading,curriculumState.state,freshLogin]);
@@ -973,6 +975,7 @@ function AppContent() {
           <Settings
             onNavigate={handleNavigate}
             onAvatarUpdate={(avatar) => setLearnerAvatar(avatar)}
+            onBookDownloads={learnerId ? () => setBookDownloadsOpen(true) : undefined}
           />
         )}
 
@@ -991,6 +994,8 @@ function AppContent() {
         )}
       </div>
       {worldTourOpen&&currentScreen==='stage-selection'&&<ReadingWorldTour onFinish={finishWorldTour}/>}
+      {learnerId && <BookResourceDownloads key={learnerId} requested={bookDownloadsOpen} onClose={() => setBookDownloadsOpen(false)}
+        offer={!worldTourOpen && (currentScreen === 'welcome' || currentScreen === 'stage-selection')} />}
     </div>
   );
 }

@@ -12,6 +12,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5173';
     await page.addInitScript(() => {
       if (!sessionStorage.getItem('test-initialized')) {
         localStorage.setItem('auth_token', 'recovery-test-session');
+        localStorage.setItem('readlr_book_download_choice_v1', 'online');
         sessionStorage.setItem('test-initialized', 'yes');
       }
     });

@@ -1,0 +1,18 @@
+.book-download-overlay{position:fixed;inset:0;z-index:1250;background:#18302c99}
+.book-download-dialog{position:fixed;z-index:1251;top:50%;left:50%;transform:translate(-50%,-50%);width:min(430px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;display:grid;gap:12px;padding:24px;background:#fff;color:#183333;border:1px solid #b6d7cc;border-radius:8px;box-shadow:0 16px 50px #18302c36;line-height:1.4}
+.book-download-dialog h2{font-size:24px;font-weight:750;margin:0}.book-download-dialog p{font-size:15px;margin:0}
+.book-download-emblem{width:58px;height:58px;position:relative;display:grid;place-items:center;background:#e1f6ed;color:#126c59;border-radius:8px}
+.book-download-emblem svg+svg{position:absolute;bottom:2px;right:0;background:#fff;color:#6540ac;border-radius:4px;padding:2px}
+.book-download-close{position:absolute;top:10px;right:10px;width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:6px;background:#f1f6f4;color:inherit}
+.book-download-status{display:grid;gap:8px;padding:12px;background:#eef8f4;border:1px solid #d9eee4;border-radius:6px}
+.book-download-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}.book-download-row strong{display:inline-flex;align-items:center;gap:6px}
+.book-download-row>span:last-child{font-variant-numeric:tabular-nums}
+.book-download-status progress{appearance:none;width:100%;height:8px;border:0;border-radius:6px;overflow:hidden;background:#d1e5df}
+.book-download-status progress::-webkit-progress-bar{background:#d1e5df}.book-download-status progress::-webkit-progress-value{background:#13715e}.book-download-status progress::-moz-progress-bar{background:#13715e}
+.book-download-dialog .book-download-note{font-size:13px;color:#4c625d}.book-download-message{color:#804b10}
+.book-download-actions{display:flex;flex-wrap:wrap;gap:8px}
+.book-download-actions button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-radius:6px;font-weight:650;text-align:center}
+.book-download-primary{background:#086e59;color:#fff;border:1px solid #086e59}.book-download-primary:hover{background:#075745}
+.book-download-secondary{background:#fff;color:#22544a;border:1px solid #abc9bf}.book-download-secondary:hover,.book-download-close:hover{background:#e1f6ed}
+.book-download-dialog button:focus-visible{outline:3px solid #683fc2;outline-offset:2px}
+@media(max-width:460px){.book-download-dialog{padding:18px}.book-download-actions button{flex:1 1 135px}}

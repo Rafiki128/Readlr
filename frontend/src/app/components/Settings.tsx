@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "motion/react";
-import { Volume2, Bell, Moon, Globe, User, Shield, ChevronRight, X, Lock, Check } from "lucide-react";
+import { Volume2, Bell, Moon, Globe, User, Shield, ChevronRight, X, Lock, Check, Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../modules/auth/auth.context";
 import { useFrames } from "../hooks/useFrames";
@@ -31,6 +31,7 @@ const toast = {
 interface SettingsProps {
   onNavigate?: (screen: string) => void;
   onAvatarUpdate?: (avatar: string) => void;
+  onBookDownloads?: () => void;
 }
 
 interface SettingsPayload {
@@ -72,7 +73,7 @@ function Row({title, description, children}: {title:string; description?:string;
   </div>;
 }
 
-export function Settings({ onNavigate, onAvatarUpdate }: SettingsProps) {
+export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: SettingsProps) {
   const { token, logout } = useAuth();
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
   const { frames, equipFrame, equippedAssetKey } = useFrames();
@@ -380,6 +381,13 @@ export function Settings({ onNavigate, onAvatarUpdate }: SettingsProps) {
           </motion.div>
 
           <div className="space-y-4">
+            {onBookDownloads && <section className="bg-card rounded-lg px-6 py-2 border border-[var(--hairline)]">
+              <Row title="Book downloads" description="Pictures and sounds saved in this browser">
+                <button type="button" aria-label="Manage book downloads" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-teal-700 px-3 text-teal-800 dark:text-teal-200" onClick={onBookDownloads}>
+                  <Download size={17} aria-hidden="true" /> Manage
+                </button>
+              </Row>
+            </section>}
             {/* Audio */}
             <motion.section
               initial={{ y: 10, opacity: 0 }}
