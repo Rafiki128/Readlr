@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { bookResources } from './scripts/bookResources'
 
 
 function figmaAssetResolver() {
@@ -23,6 +24,7 @@ export default defineConfig({
     // Tailwind is not being actively used – do not remove them
     react(),
     tailwindcss(),
+    bookResources(path.resolve(__dirname, 'public')),
   ],
   resolve: {
     alias: {
