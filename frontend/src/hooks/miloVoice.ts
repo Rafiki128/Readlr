@@ -1,7 +1,5 @@
-export type MiloVoice = "milo" | "classic";
-
 // Canonical existing path -> new recording. Add entries only when files arrive.
-// Keep original files: they remain the per-line fallback for both voice packs.
+// Keep original files: they remain the per-line fallback.
 export const MILO_RECORDINGS: Readonly<Record<string, string>> = {};
 
 export function classicRecordingPath(path: string): string {
@@ -10,11 +8,11 @@ export function classicRecordingPath(path: string): string {
   return normalized.replace(/^(\/audio\/stage[123]\/)(?!classic-milo\/|default-milo\/)(.+)$/, "$1classic-milo/$2");
 }
 
-export function voiceCandidates(path: string, voice: MiloVoice, recordings = MILO_RECORDINGS): string[] {
+export function voiceCandidates(path: string, recordings = MILO_RECORDINGS): string[] {
   if (!/^\/audio\/(stage[123]|onboarding|common)\//.test(path)) return [path];
   const canonical = new URL(path, "https://readlr.invalid").pathname;
   const classic = classicRecordingPath(canonical);
-  const preferred = voice === "milo" ? recordings[canonical] : undefined;
+  const preferred = recordings[canonical];
   return preferred && preferred !== classic ? [preferred, classic] : [classic];
 }
 

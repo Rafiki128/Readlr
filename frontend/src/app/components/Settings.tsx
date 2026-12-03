@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../modules/auth/auth.context";
 import { useFrames } from "../hooks/useFrames";
 import { getLearningSettings, updateLearningSettings } from "../../hooks/learningSettings";
-import type { MiloVoice } from "../../hooks/miloVoice";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "./ui/select";
 import "./settings.css";
 import { applyDarkMode } from "../hooks/useDarkMode";
@@ -13,6 +12,8 @@ import { BackgroundMusicToggle } from "./BackgroundMusicToggle";
 import { toast as notify } from "sonner";
 import { GrownUpConfirm } from "./GrownUpConfirm";
 import { ReadingWorldBackdrop } from "./ReadingWorldBackdrop";
+import { MiloAppearancePicker } from "./MiloAppearancePicker";
+import type { MiloAppearance } from "../../hooks/miloAppearance";
 
 const AVATAR_OPTIONS = [
   "🦊", "🐻", "🐼", "🐨", "🦁", "🐯",
@@ -34,8 +35,7 @@ interface SettingsProps {
   onBookDownloads?: () => void;
 }
 
-interface SettingsPayload {
-  milo_voice: MiloVoice;
+interface SettingsPayload extends MiloAppearance {
   narration_mode: "full" | "concise";
   sound_volume: number;
   voice_feedback: boolean;
@@ -43,6 +43,11 @@ interface SettingsPayload {
   achievement_alerts: boolean;
   dark_mode: boolean;
   language: string;
+}
+
+function savedMiloAppearance(): MiloAppearance {
+  const { milo_fur, milo_scarf } = getLearningSettings();
+  return { milo_fur, milo_scarf };
 }
 
 function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
@@ -54,7 +59,7 @@ function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onCh
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative w-11 h-6 rounded-full transition-colors ${
-        checked ? "bg-[#4F46E5]" : "bg-[var(--track)]"
+        checked ? "bg-[var(--settings-action)]" : "bg-[var(--track)]"
       }`}
     >
       <span
@@ -79,7 +84,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
   const { frames, equipFrame, equippedAssetKey } = useFrames();
 
   const [volume, setVolume] = useState(()=>getLearningSettings().sound_volume);
-  const [miloVoice, setMiloVoice] = useState(()=>getLearningSettings().milo_voice);
+  const [miloAppearance, setMiloAppearance] = useState(savedMiloAppearance);
   const [narrationMode, setNarrationMode] = useState(()=>getLearningSettings().narration_mode);
   const [voiceFeedback, setVoiceFeedback] = useState(()=>getLearningSettings().voice_feedback);
   const [notifications, setNotifications] = useState(()=>getLearningSettings().daily_reminders);
@@ -119,7 +124,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
         if (settingsRes.ok) {
           const data = await settingsRes.json();
           updateLearningSettings(data.settings);
-          setMiloVoice(getLearningSettings().milo_voice);
+          setMiloAppearance(savedMiloAppearance());
           setNarrationMode(getLearningSettings().narration_mode);
           setVolume(data.settings.sound_volume);
           savedVolume.current = data.settings.sound_volume;
@@ -158,8 +163,13 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
         },
         body: JSON.stringify(updates),
       });
-      if (response.ok) updateLearningSettings(updates);
-      return response.ok;
+      if (!response.ok) return false;
+      if (updates.milo_fur !== undefined || updates.milo_scarf !== undefined) {
+        const data = await response.json();
+        if (data.settings?.milo_fur !== updates.milo_fur || data.settings?.milo_scarf !== updates.milo_scarf) return false;
+      }
+      updateLearningSettings(updates);
+      return true;
     } catch {
       return false;
     } finally {
@@ -187,12 +197,14 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
     }, 500);
   };
 
-  const handleVoiceChange = async (value: MiloVoice) => {
+  const handleAppearanceSave = async (appearance: MiloAppearance) => {
     if (savingPreferenceRef.current || volumeSaveTimeout.current) return;
-    const previous = miloVoice;
-    setMiloVoice(value);
-    if (await saveSettings({ milo_voice: value })) toast.success("Milo's voice saved");
-    else { setMiloVoice(previous); toast.error("Could not save. Try again!"); }
+    if (await saveSettings(appearance)) {
+      setMiloAppearance(appearance);
+      toast.success("Milo's colors saved");
+    } else {
+      toast.error("Could not save Milo's colors. Try again!");
+    }
   };
 
   const handleNarrationChange = async (value: "full" | "concise") => {
@@ -318,38 +330,6 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
     }
   };
 
-  const sections: Array<{
-    id: string;
-    title: string;
-    subtitle: string;
-    icon: typeof Volume2;
-    tint: string;
-    color: string;
-  }> = [
-    { id: "audio", title: "Audio", subtitle: "Sound and voice", icon: Volume2, tint: "#EEF2FF", color: "#4F46E5" },
-    { id: "notif", title: "Notifications", subtitle: "Reminders and alerts", icon: Bell, tint: "#FCE7F3", color: "#DB2777" },
-    { id: "appearance", title: "Appearance", subtitle: "Visual preferences", icon: Moon, tint: "#E0E7FF", color: "#4338CA" },
-    { id: "language", title: "Language", subtitle: "Interface language", icon: Globe, tint: "#D1FAE5", color: "#10B981" },
-    { id: "account", title: "Account", subtitle: "Profile settings", icon: User, tint: "#FFF7ED", color: "#F59E0B" },
-    { id: "privacy", title: "Privacy & Safety", subtitle: "Data and security", icon: Shield, tint: "#F2EEE6", color: "#4B5266" },
-  ];
-
-  const SectionHeader = ({ id }: { id: string }) => {
-    const s = sections.find((x) => x.id === id)!;
-    const Icon = s.icon;
-    return (
-      <div className="flex items-center gap-3 mb-5">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: s.tint }}>
-          <Icon className="w-5 h-5" style={{ color: s.color }} />
-        </div>
-        <div className="leading-tight">
-          <h2 className="text-lg text-[var(--ink)]">{s.title}</h2>
-          <p className="text-xs text-[var(--ink-muted)]">{s.subtitle}</p>
-        </div>
-      </div>
-    );
-  };
-
   if (isLoadingSettings) {
     return (
       <div className="size-full bg-[var(--paper)] flex items-center justify-center">
@@ -367,24 +347,24 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
   return (
     <div className="settings-page size-full relative isolate overflow-auto">
       <ReadingWorldBackdrop welcome/>
-      <div className="min-h-full px-6 md:px-10 py-8">
+      <div className="settings-inset min-h-full">
         <div className="settings-panel max-w-3xl mx-auto">
           {/* Title */}
           <motion.div
             initial={{ y: -8, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            className="mb-8"
+            className="settings-heading"
           >
-            <p className="text-xs uppercase tracking-wider text-[var(--ink-muted)] mb-2">Preferences</p>
-            <h1 className="text-4xl md:text-5xl text-[var(--ink)] tracking-tight">Settings</h1>
-            <p className="text-[var(--ink-soft)] mt-2">Make Readlr feel right for you.</p>
+            <h1>Settings</h1>
           </motion.div>
 
           <div className="space-y-4">
-            {onBookDownloads && <section className="bg-card rounded-lg px-6 py-2 border border-[var(--hairline)]">
-              <Row title="Book downloads" description="Pictures and sounds saved in this browser">
-                <button type="button" aria-label="Manage book downloads" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-teal-700 px-3 text-teal-800 dark:text-teal-200" onClick={onBookDownloads}>
-                  <Download size={17} aria-hidden="true" /> Manage
+            <MiloAppearancePicker saved={miloAppearance} disabled={savingPreference || volumePending || !token} onSave={handleAppearanceSave} />
+            {onBookDownloads && <section className="settings-card">
+              <h2 className="settings-section-heading"><Download size={20} aria-hidden="true" /> Book downloads</h2>
+              <Row title="Offline resources" description="Pictures and sounds saved in this browser">
+                <button type="button" className="settings-secondary" onClick={onBookDownloads}>
+                  Manage downloads
                 </button>
               </Row>
             </section>}
@@ -393,32 +373,11 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.05 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="audio" />
+              <h2 className="settings-section-heading"><Volume2 size={20} aria-hidden="true" /> Audio</h2>
               <div className="divide-y divide-[var(--hairline)]">
-                <div className="py-3.5">
-                  <label htmlFor="milo-voice" className="block text-[var(--ink)] mb-2">Milo's voice</label>
-                  <Select value={miloVoice}
-                    disabled={savingPreference || volumePending || !token}
-                    onValueChange={value => void handleVoiceChange(value as MiloVoice)}>
-                    <SelectTrigger id="milo-voice" aria-describedby="milo-voice-note" className="settings-select">
-                      <Volume2 aria-hidden="true"/><SelectValue>{miloVoice === "milo" ? "Milo - Default" : "Classic Milo"}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="settings-select-menu" sideOffset={6}>
-                      <SelectItem value="milo" textValue="Milo Default" className="settings-select-option">
-                        <span className="settings-option-copy"><strong>Milo <small>Default</small></strong><span>New voice coming soon</span></span>
-                      </SelectItem>
-                      <SelectItem value="classic" textValue="Classic Milo" className="settings-select-option">
-                        <span className="settings-option-copy"><strong>Classic Milo</strong><span>The original recorded voice</span></span>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <p id="milo-voice-note" className="text-xs text-[var(--ink-muted)] mt-2">
-                    {miloVoice === "milo" ? "Milo's new voice is on its way. You'll hear Classic Milo for now." : "Keep Milo's original recorded voice."}
-                    {" "}If a recording is unavailable, a computer voice will read the line.
-                  </p>
-                </div>
+                <Row title="Milo's voice"><span className="settings-badge">Default</span></Row>
                 <div className="py-3.5">
                   <label htmlFor="milo-guidance" className="block text-[var(--ink)] mb-2">Milo's guidance</label>
                   <Select value={narrationMode}
@@ -440,7 +399,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                 <div className="py-3.5">
                   <div className="flex items-baseline justify-between mb-2">
                     <p className="text-[var(--ink)]">Volume</p>
-                    <span className="text-sm text-[#4F46E5]">{volume}%</span>
+                    <span className="text-sm text-[var(--settings-accent)]">{volume}%</span>
                   </div>
                   <input
                     aria-label="Sound volume"
@@ -451,11 +410,11 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                     max={100}
                     value={volume}
                     onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                    className="w-full h-1.5 bg-[var(--paper-deep)] rounded-full appearance-none cursor-pointer accent-[#4F46E5]"
+                    className="w-full cursor-pointer"
                   />
                 </div>
                 <Row title="Background music" description="Play music while using Readlr">
-                  <BackgroundMusicToggle />
+                  <span className="settings-music"><BackgroundMusicToggle /></span>
                 </Row>
                 <Row title="Voice feedback" description="Hear Milo celebrate completed challenges">
                   <Toggle
@@ -473,9 +432,9 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.1 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="notif" />
+              <h2 className="settings-section-heading"><Bell size={20} aria-hidden="true" /> Notifications</h2>
               <div className="divide-y divide-[var(--hairline)]">
                 <Row title="Daily reminders" description="A reminder when you open Readlr, once a day">
                   <Toggle
@@ -501,9 +460,9 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.15 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="appearance" />
+              <h2 className="settings-section-heading"><Moon size={20} aria-hidden="true" /> Appearance</h2>
               <div className="divide-y divide-[var(--hairline)]">
                 <Row title="Dark mode" description="Reduce eye strain">
                   <Toggle
@@ -523,9 +482,9 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="language" />
+              <h2 className="settings-section-heading"><Globe size={20} aria-hidden="true" /> Language</h2>
               <Select value={language} onValueChange={handleLanguageChange}>
                 <SelectTrigger aria-label="Interface language" className="settings-select"><Globe aria-hidden="true"/><SelectValue/></SelectTrigger>
                 <SelectContent className="settings-select-menu"><SelectItem value="English">English</SelectItem><SelectItem value="Filipino" disabled>Filipino (not available in this version yet)</SelectItem></SelectContent>
@@ -538,14 +497,14 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.25 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="account" />
+              <h2 className="settings-section-heading"><User size={20} aria-hidden="true" /> Account</h2>
               <div className="divide-y divide-[var(--hairline)]">
                 {/* Edit profile — navigates to profile page */}
                 <button
                   onClick={() => onNavigate?.("profile")}
-                  className="w-full py-3.5 flex items-center justify-between text-left text-[var(--ink)] hover:text-[#4F46E5] transition-colors"
+                  className="settings-link w-full py-3.5 flex items-center justify-between text-left transition-colors"
                 >
                   <span>Edit profile</span>
                   <ChevronRight className="w-4 h-4 text-[var(--ink-muted)]" />
@@ -554,7 +513,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                 {/* Change avatar — opens popup */}
                 <button
                   onClick={() => setShowAvatarPicker(true)}
-                  className="w-full py-3.5 flex items-center justify-between text-left text-[var(--ink)] hover:text-[#4F46E5] transition-colors"
+                  className="settings-link w-full py-3.5 flex items-center justify-between text-left transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <span>Change avatar</span>
@@ -572,9 +531,9 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
               initial={{ y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.3 }}
-              className="bg-card rounded-2xl p-6 border border-[var(--hairline)]"
+              className="settings-card"
             >
-              <SectionHeader id="privacy" />
+              <h2 className="settings-section-heading"><Shield size={20} aria-hidden="true" /> Privacy &amp; Safety</h2>
               <div className="divide-y divide-[var(--hairline)]">
                 <details className="settings-data-details">
                   <summary>Your data in Readlr <ChevronRight size={16}/></summary>
@@ -583,7 +542,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                 </details>
                 <button
                   onClick={() => setDeleteStep("ask")}
-                  className="w-full py-3.5 flex items-center justify-between text-left text-[#DC2626] hover:opacity-80 transition-opacity"
+                  className="w-full py-3.5 flex items-center justify-between text-left text-[var(--settings-danger)] hover:underline"
                 >
                   <span>Delete account</span>
                   <ChevronRight className="w-4 h-4" />
@@ -679,7 +638,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                             <span className="text-base">{currentAvatar}</span>
                           </AvatarFrame>
                           {frame.equipped && (
-                            <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-[#4F46E5] rounded-full flex items-center justify-center">
+                            <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-[var(--settings-action)] rounded-full flex items-center justify-center">
                               <Check className="w-2.5 h-2.5 text-white" />
                             </div>
                           )}
@@ -702,31 +661,31 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
         )}
       </AnimatePresence>
       {/* Avatar confirmation pop-up */}
-      <GrownUpConfirm open={showAvatarConfirm} question="Save these changes?" busy={isSaving}
+      <GrownUpConfirm className="settings-confirm" open={showAvatarConfirm} question="Save these changes?" busy={isSaving}
         onConfirm={handleConfirmAvatar} onCancel={handleCancelAvatar}>
         <div className="flex items-center justify-center gap-4 mb-2" aria-label={`Change avatar from ${currentAvatar} to ${pendingAvatar}`}>
-          <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl bg-[#e9ddff]">{currentAvatar}</span>
+          <span className="settings-avatar-sample">{currentAvatar}</span>
           <span aria-hidden="true">→</span>
-          <span className="w-14 h-14 rounded-full flex items-center justify-center text-3xl bg-[#e9ddff] ring-2 ring-[#7c3aed]">{pendingAvatar}</span>
+          <span className="settings-avatar-sample is-selected">{pendingAvatar}</span>
         </div>
       </GrownUpConfirm>
 
       {/* Delete account: ask first, then the guardian types DELETE and the account password */}
-      <GrownUpConfirm open={deleteStep === "ask"} question="Do you want to delete this account? All reading progress will be removed."
+      <GrownUpConfirm className="settings-confirm settings-confirm--danger" open={deleteStep === "ask"} question="Do you want to delete this account? All reading progress will be removed."
         onConfirm={() => setDeleteStep("confirm")} onCancel={closeDelete}/>
-      <GrownUpConfirm open={deleteStep === "confirm"} question="Type DELETE, then enter the guardian password." confirmLabel="Delete account"
+      <GrownUpConfirm className="settings-confirm settings-confirm--danger" open={deleteStep === "confirm"} question="Type DELETE, then enter the guardian password." confirmLabel="Delete account"
         confirmDisabled={deleteText !== "DELETE" || !deletePassword} busy={isDeleting}
         onConfirm={handleConfirmDeleteData} onCancel={closeDelete}>
         <div className="space-y-3">
           <label className="block">
             <span className="block text-sm font-bold mb-1">Type DELETE</span>
             <input value={deleteText} onChange={(e) => setDeleteText(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              className="w-full min-h-12 px-3 border-2 border-[#dbc6ff] rounded-md bg-white text-[#302044]"/>
+              className="settings-confirm-input"/>
           </label>
           <label className="block">
             <span className="block text-sm font-bold mb-1">Guardian password</span>
             <input type="password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} autoComplete="current-password"
-              className="w-full min-h-12 px-3 border-2 border-[#dbc6ff] rounded-md bg-white text-[#302044]"/>
+              className="settings-confirm-input"/>
           </label>
           {deleteError && <p role="alert" className="text-sm">{deleteError}</p>}
         </div>

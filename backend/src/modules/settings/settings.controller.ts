@@ -5,7 +5,7 @@
 
 import { Request, Response } from 'express';
 import { getOrCreateSettings, updateSettings } from './settings.service.js';
-import { UpdateSettingsRequest } from './settings.types.js';
+import { MILO_FUR_COLORS, MILO_SCARF_COLORS, type UpdateSettingsRequest } from './settings.types.js';
 
 // Only English is available in this version; Filipino is shown in Settings as coming later.
 const ALLOWED_LANGUAGES = ['English'];
@@ -34,6 +34,20 @@ export async function handleUpdateMySettings(req: Request, res: Response) {
     const userId = (req as any).userId;
     const body = req.body as UpdateSettingsRequest;
     const updates: UpdateSettingsRequest = {};
+
+    if (body.milo_fur !== undefined) {
+      if (!MILO_FUR_COLORS.includes(body.milo_fur)) {
+        return res.status(400).json({ error: 'Choose a supported Milo fur color' });
+      }
+      updates.milo_fur = body.milo_fur;
+    }
+
+    if (body.milo_scarf !== undefined) {
+      if (!MILO_SCARF_COLORS.includes(body.milo_scarf)) {
+        return res.status(400).json({ error: 'Choose a supported Milo scarf color' });
+      }
+      updates.milo_scarf = body.milo_scarf;
+    }
 
     if (body.milo_voice !== undefined) {
       if (body.milo_voice !== 'milo' && body.milo_voice !== 'classic') {

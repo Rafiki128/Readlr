@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { resolveStageOneAudioPath } from '../app/components/stageOneAudio';
 import { resolveStageTwoAudioPath } from '../app/components/stageTwoAudio';
-import { getLearningSettings, learningVolume } from './learningSettings';
+import { learningVolume } from './learningSettings';
 import { voiceCandidates, withVoiceFallback } from './miloVoice';
 import { trackMouth } from './miloMouth';
 import { interruptNow } from './speaker';
@@ -66,7 +66,7 @@ export function useAudioManager() {
     isPlayingRef.current = false;
     
     try {
-      const paths = voiceCandidates(audioPath, getLearningSettings().milo_voice)
+      const paths = voiceCandidates(audioPath)
         .map(path => resolveStageTwoAudioPath(resolveStageOneAudioPath(path)));
       const audio = withVoiceFallback(new Audio(), paths);
       audio.volume = learningVolume();
