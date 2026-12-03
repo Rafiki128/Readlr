@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../modules/auth/auth.context";
+import { NEW_FRAMES_EVENT, queueNewFrames } from "../../hooks/newFrames";
 
 export interface FrameOption {
   id: number;
@@ -11,6 +12,7 @@ export interface FrameOption {
   design_notes: string | null;
   unlocked: boolean;
   equipped: boolean;
+  just_unlocked?: boolean;
 }
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
@@ -19,7 +21,7 @@ type Rewards = {frames:FrameOption[];avatars:AvatarOption[]};
 const cache = new Map<string, {data:Rewards;at:number}>();
 const pending = new Map<string, Promise<Rewards>>();
 
-function loadRewards(token:string, force=false):Promise<Rewards> {
+function loadRewards(token:string, force=false, userId?:number):Promise<Rewards> {
   const running=pending.get(token);
   if(running)return running;
   const saved=cache.get(token);
@@ -31,6 +33,7 @@ function loadRewards(token:string, force=false):Promise<Rewards> {
     if(!Array.isArray(data.frames)||!Array.isArray(data.avatars))throw new Error('Your rewards are temporarily unavailable.');
     const rewards={frames:data.frames,avatars:data.avatars};
     cache.set(token,{data:rewards,at:Date.now()});
+    try { if(userId!==undefined&&queueNewFrames(localStorage,userId,data.frames))window.dispatchEvent(new Event(NEW_FRAMES_EVENT)); } catch { /* Blocked storage only skips the celebration; the border stays unlocked. */ }
     return rewards;
   })();
   pending.set(token,request);
@@ -55,7 +58,7 @@ export function useFrames() {
     }
     setIsLoading(true);setError(null);
     try {
-      const data=await loadRewards(accountToken,force);
+      const data=await loadRewards(accountToken,force,user?.id);
       if (activeToken.current===accountToken) {
         setFrames(data.frames);
         setAvatars(data.avatars);
@@ -65,7 +68,7 @@ export function useFrames() {
     } finally {
       if(activeToken.current===accountToken)setIsLoading(false);
     }
-  }, [accountToken]);
+  }, [accountToken,user?.id]);
 
   useEffect(() => {
     activeToken.current=accountToken;

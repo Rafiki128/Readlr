@@ -10,6 +10,7 @@ import { readAccountProfile, recoverConnection, RequestStatusError } from "../ho
 import { notifyJourneyChanged } from "./components/journeySync";
 import { useLearningSettings, markPracticeToday } from "./hooks/useLearningSettings";
 import { getLearningSettings } from "../hooks/learningSettings";
+import { NEW_FRAMES_EVENT, takeNewFrames } from "../hooks/newFrames";
 import { TrailRewardDialog } from "./components/TrailRewardDialog";
 import { StageCompleteDialog, type UnlockedFrame } from "./components/StageCompleteDialog";
 import { getTrailReward, type TrailReward } from "./components/trailRewards";
@@ -311,7 +312,7 @@ function buildAppPath(screen: Screen, stageId: number, levelId: number, authMode
 
 function AppContent() {
   const { isAuthenticated, user, token, freshLogin, isLoading: isAuthLoading, logout, reconnecting, retryProfile, expireSession } = useAuth();
-  useFrames();
+  const { refetchFrames } = useFrames();
   useDarkMode();
   useLearningSettings(token, user?.id);
   const allowBackgroundMusic = isAuthenticated && !!user && user.role !== "admin";
@@ -342,10 +343,11 @@ function AppContent() {
   const [completedBooksLoadedFor, setCompletedBooksLoadedFor] = useState<number | null>(null);
   const [stickerReward, setStickerReward] = useState<TrailReward | StickerReward | null>(null);
   const [stageComplete, setStageComplete] = useState<{ stageId: number; frames: UnlockedFrame[] } | null>(null);
+  const [earnedFrames, setEarnedFrames] = useState<UnlockedFrame[] | null>(null);
   const [journeyActivityOpen, setJourneyActivityOpen] = useState(false);
   const completionHandledRef = useRef(false);
 
-  useEffect(() => { setStickerReward(null); setStageComplete(null); }, [user?.id]);
+  useEffect(() => { setStickerReward(null); setStageComplete(null); setEarnedFrames(null); }, [user?.id]);
   useEffect(() => {
     if (currentScreen !== "level-map") setStickerReward(null);
     if (currentScreen === "game") completionHandledRef.current = false;
@@ -372,6 +374,22 @@ function AppContent() {
   },[user?.id]);
   const showJourneyFrames = useCallback((stageId:number, frames:UnlockedFrame[]) => setStageComplete({stageId,frames}), []);
   useJourneySync(user?.role === "learner" ? learnerId : null, token, updateJourneyProgress, user?.id, showJourneyFrames);
+  // On the home screen, reload rewards and celebrate borders earned since the last visit.
+  const learnerUserId = user?.role === "learner" ? user.id : null;
+  useEffect(() => {
+    if (currentScreen !== "stage-selection" || learnerUserId === null) return;
+    const show = () => {
+      let frames: UnlockedFrame[] = [];
+      try { frames = takeNewFrames(localStorage, learnerUserId); } catch { return; }
+      if (frames.length && getLearningSettings().achievement_alerts) {
+        setEarnedFrames(current => [...(current ?? []), ...frames.filter(frame => !current?.some(item => item.id === frame.id))]);
+      }
+    };
+    show();
+    window.addEventListener(NEW_FRAMES_EVENT, show);
+    void refetchFrames(true);
+    return () => window.removeEventListener(NEW_FRAMES_EVENT, show);
+  }, [currentScreen, learnerUserId, refetchFrames]);
   useEvidenceSync(user?.role === "learner" ? learnerId : null, token);
   useEffect(()=>{
     if(user?.role !== "learner" || !token) return;
@@ -943,6 +961,16 @@ function AppContent() {
             frames={stageComplete.frames}
             avatar={learnerAvatar}
             onClose={() => setStageComplete(null)}
+          />
+        )}
+
+        {earnedFrames && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && (
+          <StageCompleteDialog
+            eyebrow="New border"
+            title={earnedFrames.length === 1 ? "You earned a new border!" : "You earned new borders!"}
+            frames={earnedFrames}
+            avatar={learnerAvatar}
+            onClose={() => setEarnedFrames(null)}
           />
         )}
 

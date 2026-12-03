@@ -37,3 +37,9 @@ test('stage completion never unlocks curriculum reward borders',()=>{
   const service=readFileSync(new URL('../src/modules/frames/frames.service.ts',import.meta.url),'utf8');
   assert.match(service,/getFramesByUnlockStage\(stageId\)\)\.filter\(\(frame\) => !FRAME_REWARDS\[frame\.asset_key\]\)/);
 });
+
+test('border list flags only reward borders unlocked by this request',()=>{
+  const service=readFileSync(new URL('../src/modules/frames/frames.service.ts',import.meta.url),'utf8');
+  assert.match(service,/const earned=frames\.filter\(frame=>FRAME_REWARDS\[frame\.asset_key\]&&rewards\.has\(FRAME_REWARDS\[frame\.asset_key\]\)&&!unlockedSet\.has\(frame\.id\)\)/);
+  assert.match(service,/just_unlocked: earned\.some\(\(reward\) => reward\.id === frame\.id\)/);
+});

@@ -14,7 +14,7 @@ const LEARNER_PREFIXES = [
   'readlr_cvc_magic_v1_', 'readlr_earned_progress_', 'readlr_explanation_v1_', 'readlr_first_reward_v1_',
   'readlr_introduction_v1_', 'readlr_milo_guidance_v1_', 'readlr_practice_v1_', 'readlr_reset_epochs_',
 ];
-const USER_PREFIXES = ['readlr_progress_user_', 'readlr_classroom_message_', 'readlr_practice_day_', 'readlr_reminder_day_', 'readlr-survey-draft:'];
+const USER_PREFIXES = ['readlr_progress_user_', 'readlr_new_frames_user_','readlr_classroom_message_', 'readlr_practice_day_', 'readlr_reminder_day_', 'readlr-survey-draft:'];
 // Older learner data that is not keyed by any id.
 const SHARED_KEYS = ['readlr_attempt_records', 'readlr_vowel_powers', 'readlr_vowel_dojo_unlock_dismissed'];
 

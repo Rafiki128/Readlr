@@ -51,6 +51,7 @@ export async function getFramesForUser(
       design_notes: FRAME_REWARDS[frame.asset_key]?rewardHint(FRAME_REWARDS[frame.asset_key]):'Ready to wear',
       unlocked: unlockedSet.has(frame.id),
       equipped: frame.id === equippedFrameId,
+      just_unlocked: earned.some((reward) => reward.id === frame.id),
     };
   });
 }

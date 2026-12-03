@@ -9,8 +9,8 @@ import { useFrames } from "../hooks/useFrames";
 export interface UnlockedFrame { id: number; name: string; asset_key: string }
 
 // Full-screen celebration for finishing a stage that lets the learner wear a newly unlocked frame.
-export function StageCompleteDialog({ stageTitle, frames, avatar, onClose }: {
-  stageTitle: string; frames: UnlockedFrame[]; avatar: string; onClose: () => void;
+export function StageCompleteDialog({ stageTitle, frames, avatar, onClose, eyebrow = "Stage complete", title }: {
+  stageTitle?: string; frames: UnlockedFrame[]; avatar: string; onClose: () => void; eyebrow?: string; title?: string;
 }) {
   const { equipFrame } = useFrames();
   const [worn, setWorn] = useState<number | null>(null);
@@ -39,8 +39,8 @@ export function StageCompleteDialog({ stageTitle, frames, avatar, onClose }: {
           <Trophy className="w-10 h-10 text-[#F59E0B]" />
         </motion.div>
         <div className="text-center max-w-md">
-          <p className="text-xs uppercase tracking-wider text-[var(--ink-muted)] mb-2">Stage complete</p>
-          <DialogTitle className="text-3xl md:text-4xl font-extrabold leading-tight text-[var(--ink)]">You finished {stageTitle}!</DialogTitle>
+          <p className="text-xs uppercase tracking-wider text-[var(--ink-muted)] mb-2">{eyebrow}</p>
+          <DialogTitle className="text-3xl md:text-4xl font-extrabold leading-tight text-[var(--ink)]">{title ?? `You finished ${stageTitle}!`}</DialogTitle>
           <DialogDescription className="mt-3 text-[var(--ink-soft)]">
             You unlocked {frames.length === 1 ? "a new frame" : "new frames"} for your picture. Pick one to wear!
           </DialogDescription>
