@@ -66,7 +66,8 @@ export async function equipFrame(learnerId: number, userId: number, frameId: num
 
 /** Unlocks every frame tied to a stage for a user. Returns only the frames that were newly unlocked. */
 export async function unlockFramesForStage(userId: number, stageId: number): Promise<Frame[]> {
-  const frames = await getFramesByUnlockStage(stageId);
+  // Curriculum reward borders unlock only from their own goals, never from stage completion.
+  const frames = (await getFramesByUnlockStage(stageId)).filter((frame) => !FRAME_REWARDS[frame.asset_key]);
   const isNew = await Promise.all(frames.map((frame) => unlockFrameDB(userId, frame.id)));
   return frames.filter((_, i) => isNew[i]);
 }

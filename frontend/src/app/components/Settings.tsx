@@ -629,7 +629,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                         title={
                           frame.unlocked
                             ? frame.name
-                            : `${frame.name} — finish ${frame.unlock_stage_title ?? `Stage ${frame.unlock_stage_number}`} to unlock`
+                            : `${frame.name} — ${frame.design_notes ?? "Locked"}`
                         }
                         className={`flex flex-col items-center gap-1 ${frame.unlocked ? "cursor-pointer" : "cursor-not-allowed"}`}
                       >
@@ -649,7 +649,7 @@ export function Settings({ onNavigate, onAvatarUpdate, onBookDownloads }: Settin
                           )}
                         </div>
                         <span className="text-[10px] text-[var(--ink-muted)] text-center leading-tight">
-                          {frame.unlocked ? frame.name : `Stage ${frame.unlock_stage_number}`}
+                          {frame.name}
                         </span>
                       </button>
                     ))}
