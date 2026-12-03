@@ -1257,6 +1257,7 @@ export const RECORDED_LINES: Readonly<Record<string, string>> = {
   "you compared short and long vowels and read five long vowel words independently the crown chamber is ready": "/audio/milo-voice/you-compared-short-and-long-vowels-and-read-five-long-vowel-words-inde.wav",
   "you compared short and long vowels discovered the power of silent e and ee and read every tower word aloud the vowel tower is shining from bottom to top": "/audio/milo-voice/you-compared-short-and-long-vowels-discovered-the-power-of-silent-e-an.wav",
   "you earned a new achievement": "/audio/milo-voice/you-earned-a-new-achievement.wav",
+  "you earned a new sticker": "/audio/milo-voice/you-earned-a-new-sticker.wav",
   "you earned bridge maker you completed the castle drawbridge": "/audio/milo-voice/you-earned-bridge-maker-you-completed-the-castle-drawbridge.wav",
   "you earned crown reader you completed the crown chamber": "/audio/milo-voice/you-earned-crown-reader-you-completed-the-crown-chamber.wav",
   "you earned garden reader you completed the secret garden": "/audio/milo-voice/you-earned-garden-reader-you-completed-the-secret-garden.wav",

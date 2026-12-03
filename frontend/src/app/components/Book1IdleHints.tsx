@@ -24,7 +24,8 @@ export const shown = (selector: string) => [...document.querySelectorAll(selecto
 
 const within = (target: EventTarget | null, selector: string) => target instanceof Element && target.closest(selector) !== null;
 const canRecord = () => 'mediaDevices' in navigator && 'MediaRecorder' in window;
-export const inBookCheckpoint = () => document.querySelector('[data-book-checkpoint]') !== null;
+// Guide steps and idle hints also pause while a reward pop-up is open.
+export const inBookCheckpoint = () => document.querySelector('[data-book-checkpoint],[data-reward-popup]') !== null;
 // The page or task number, so moving on starts a new wait even when the same kind of control comes next.
 const place = () => shown('.album-page-controls span,.reading-heading>span,.book-blend-toolbar span,.camp-lesson-header>span').map(el => el.textContent).join();
 

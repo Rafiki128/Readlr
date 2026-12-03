@@ -13,6 +13,7 @@ import { getLearningSettings } from "../hooks/learningSettings";
 import { NEW_FRAMES_EVENT, takeNewFrames } from "../hooks/newFrames";
 import { TrailRewardDialog } from "./components/TrailRewardDialog";
 import { StageCompleteDialog, type UnlockedFrame } from "./components/StageCompleteDialog";
+import { StickerRewardDialog, useStickerRewardQueue } from "./components/StickerRewardDialog";
 import { getTrailReward, type TrailReward } from "./components/trailRewards";
 import { newStickerReward, type StickerReward } from "./components/stickers";
 import { AuthProvider, useAuth, AuthScreen } from "../modules/auth/index";
@@ -374,6 +375,8 @@ function AppContent() {
   },[user?.id]);
   const showJourneyFrames = useCallback((stageId:number, frames:UnlockedFrame[]) => setStageComplete({stageId,frames}), []);
   useJourneySync(user?.role === "learner" ? learnerId : null, token, updateJourneyProgress, user?.id, showJourneyFrames);
+  // Stickers the learner has not seen yet, such as after leaving a book mid-reveal.
+  const curriculumSticker = useStickerRewardQueue(user?.role === "learner" ? learnerId : null);
   // On the home screen, reload rewards and celebrate borders earned since the last visit.
   const learnerUserId = user?.role === "learner" ? user.id : null;
   useEffect(() => {
@@ -966,7 +969,11 @@ function AppContent() {
           />
         )}
 
-        {earnedFrames && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && !downloadsOpen && !worldTourOpen && (
+        {curriculumSticker.current && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && !downloadsOpen && !worldTourOpen && (
+          <StickerRewardDialog key={curriculumSticker.current.id} sticker={curriculumSticker.current} onClose={curriculumSticker.dismiss} />
+        )}
+
+        {earnedFrames && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && !downloadsOpen && !worldTourOpen && !curriculumSticker.current && (
           <StageCompleteDialog
             eyebrow="New border"
             title={earnedFrames.length === 1 ? "You earned a new border!" : "You earned new borders!"}
