@@ -12,4 +12,5 @@ export interface FrameResponse {
   design_notes: string | null;
   unlocked: boolean;
   equipped: boolean;
+  just_unlocked: boolean;
 }

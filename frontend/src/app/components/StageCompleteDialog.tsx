@@ -9,8 +9,8 @@ import { useFrames } from "../hooks/useFrames";
 export interface UnlockedFrame { id: number; name: string; asset_key: string }
 
 // Full-screen celebration for finishing a stage that lets the learner wear a newly unlocked frame.
-export function StageCompleteDialog({ stageTitle, frames, avatar, onClose }: {
-  stageTitle: string; frames: UnlockedFrame[]; avatar: string; onClose: () => void;
+export function StageCompleteDialog({ stageTitle, frames, avatar, onClose, eyebrow = "Stage complete", title }: {
+  stageTitle?: string; frames: UnlockedFrame[]; avatar: string; onClose: () => void; eyebrow?: string; title?: string;
 }) {
   const { equipFrame } = useFrames();
   const [worn, setWorn] = useState<number | null>(null);
@@ -29,7 +29,7 @@ export function StageCompleteDialog({ stageTitle, frames, avatar, onClose }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="top-0 left-0 translate-x-0 translate-y-0 h-[100dvh] w-screen max-w-none sm:max-w-none rounded-none border-0 bg-[var(--paper)] overflow-y-auto [align-content:safe_center] justify-items-center gap-5 p-6">
+      <DialogContent className="top-0 left-0 translate-x-0 translate-y-0 h-[100dvh] w-screen max-w-none sm:max-w-none rounded-none border-0 bg-[var(--paper)] overflow-y-auto [align-content:safe_center] justify-items-center gap-5 p-6 pb-28">
         <motion.div
           initial={reducedMotion ? false : { scale: 0.6, rotate: -10, opacity: 0 }}
           animate={{ scale: 1, rotate: 0, opacity: 1 }}
@@ -39,13 +39,14 @@ export function StageCompleteDialog({ stageTitle, frames, avatar, onClose }: {
           <Trophy className="w-10 h-10 text-[#F59E0B]" />
         </motion.div>
         <div className="text-center max-w-md">
-          <p className="text-xs uppercase tracking-wider text-[var(--ink-muted)] mb-2">Stage complete</p>
-          <DialogTitle className="text-3xl md:text-4xl font-extrabold leading-tight text-[var(--ink)]">You finished {stageTitle}!</DialogTitle>
+          <p className="text-xs uppercase tracking-wider text-[var(--ink-muted)] mb-2">{eyebrow}</p>
+          <DialogTitle className="text-3xl md:text-4xl font-extrabold leading-tight text-[var(--ink)]">{title ?? `You finished ${stageTitle}!`}</DialogTitle>
           <DialogDescription className="mt-3 text-[var(--ink-soft)]">
             You unlocked {frames.length === 1 ? "a new frame" : "new frames"} for your picture. Pick one to wear!
           </DialogDescription>
         </div>
-        <div className="flex flex-wrap justify-center gap-8">
+        {/* Two borders per row on phones so several rewards fit without a long scroll. */}
+        <div className={frames.length > 1 ? "grid grid-cols-2 gap-x-3 gap-y-6 sm:flex sm:flex-wrap sm:justify-center sm:gap-8" : "flex flex-wrap justify-center gap-8"}>
           {frames.map((frame, index) => (
             <motion.div
               key={frame.id}

@@ -7,6 +7,8 @@ import { rewardGoalReached } from './reward-policy.js';
 export const FRAME_REWARDS:Record<string,string>={
   'purple-heart':'camp','ice-crystal':'sounds','purple-star':'gate',
   'fire-and-water':'bridge','purple-dragon':'crown','red-ring':'library',
+  'starflame-ring':'lanterns','sea-dragon-coral':'market','purple-butterfly':'garden',
+  'fire-witch':'hall','horned-mask':'keys','golden-dragon':'tower',
 };
 export const AVATAR_REWARDS=[
   ['🦊','Fox','free'],['🐻','Bear','free'],['🐼','Panda','free'],['🐨','Koala','free'],
@@ -14,7 +16,7 @@ export const AVATAR_REWARDS=[
   ['🦁','Lion','gate'],['🐧','Penguin','lanterns'],['🐯','Tiger','market'],['🦋','Butterfly','garden'],
   ['🐳','Whale','bridge'],['🐙','Octopus','keys'],['🦕','Dinosaur','library'],['🦄','Unicorn','crown'],
 ] as const;
-const titles:Record<string,string>={gate:'Book 1',lanterns:'Book 2',market:'Book 3',garden:'Book 4',bridge:'Book 5',keys:'Book 7',library:'Book 8',crown:'Book 10'};
+const titles:Record<string,string>={gate:'Book 1',lanterns:'Book 2',market:'Book 3',garden:'Book 4',bridge:'Book 5',hall:'Book 6',keys:'Book 7',library:'Book 8',tower:'Book 9',crown:'Book 10'};
 export const rewardHint=(goal:string)=>goal==='free'?'Ready to wear':goal==='camp'?'Finish the three Camp practices':goal==='sounds'?'Record five different sounds in the Sound Library':`Complete ${titles[goal]??goal}`;
 export async function curriculumRewardAccess(userId:number){
   const learner=await getLearnerByUserId(userId);
