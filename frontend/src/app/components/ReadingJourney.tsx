@@ -47,6 +47,9 @@ import { addAwakenedVowelWord, VOWEL_TOWER_WORDS } from './vowelTowerLogic';
 import { CrownChamberVoiceTrail, CrownJewelForge } from './CrownChamberGames';
 import { addRestoredCrownWord, CROWN_CHAMBER_WORDS } from './crownChamberLogic';
 import { MiloSays } from './MiloSays';
+import { StickerRewardDialog, useStickerRewardQueue } from './StickerRewardDialog';
+import { earnedStickerIds, queueStickers, stickersToCelebrate, STICKER_REWARDS_EVENT } from '../../hooks/stickerRewards';
+import { getLearningSettings } from '../../hooks/learningSettings';
 
 interface Props { learnerId:number; previewMode?:boolean; reviewMode?:boolean; onBack:()=>void; initialTab?:'camp'|'kingdom'; initialChapter?:number }
 export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onBack,initialTab='kingdom',initialChapter=0}:Props) {
@@ -67,6 +70,10 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
   const [activityLeaving,setActivityLeaving]=useState(false);
   const [mapCelebration,setMapCelebration]=useState<string|null>(null);
   const [featureReward,setFeatureReward]=useState('');
+  const [stickerHold,setStickerHold]=useState(false);
+  const stickerReward=useStickerRewardQueue(sandbox?null:learnerId);
+  // Completed books are only trusted for rewards once the server or a saved snapshot has supplied them.
+  const progressKnown=useRef(Boolean(cachedAccess));
   const transitionTimers=useRef<number[]>([]);
   const activityFinishing=useRef(false);
   const selected=READING_CHAPTERS[chapter];
@@ -125,10 +132,20 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
       setLesson(null);setRound(null);setActivityLeaving(false);
       transitionTimers.current.push(window.setTimeout(()=>{
         apply();setMapCelebration(stopId);activityFinishing.current=false;
-        transitionTimers.current.push(window.setTimeout(()=>setMapCelebration(null),2400));
+        transitionTimers.current.push(window.setTimeout(()=>{setMapCelebration(null);setStickerHold(false);},2400));
       },450));
       if(nextPage!==null)transitionTimers.current.push(window.setTimeout(()=>setBookPage(nextPage),3200));
     },850));
+  }
+  // Queues stickers this saved result newly earned; the reveal waits until the map celebration ends.
+  function celebrateStickers(beforeStops:string[],nextVisited:string[],nextCompleted:string[],confirmed=true) {
+    if(!getLearningSettings().achievement_alerts)return;
+    const before=earnedStickerIds([...visited,...beforeStops],completed);
+    // Book stickers wait for known progress; the starter stickers depend only on saved stops.
+    const ids=stickersToCelebrate(before,earnedStickerIds(nextVisited,nextCompleted),{preview:sandbox,confirmed}).filter(id=>progressKnown.current||/^gate:(mango|apple|top)$/.test(id));
+    try{if(!queueStickers(localStorage,learnerId,ids))return;}catch{return;/* Blocked storage only skips the reveal; the sticker stays earned. */}
+    setStickerHold(true);
+    window.dispatchEvent(new Event(STICKER_REWARDS_EVENT));
   }
   function finishBook() {
     saveReadingCarouselFocus(learnerId,chapter);
@@ -153,10 +170,10 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
     const refresh=()=>void loadLearnerReadingProgress(learnerId,controller.signal).then(p=>{
       if(!controller.signal.aborted){
         const nextChallenges=p.openChallenges??[];setOpenStops(p.openStops??[]);
-        setCompleted(p.completed);setAvailable(p.available);setOpenChallenges(nextChallenges);saveReadingAccessSnapshot(learnerId,{completed:p.completed,available:p.available,openChallenges:nextChallenges});setDeviceProgress(false);setSaveError('');
+        setCompleted(p.completed);progressKnown.current=true;setAvailable(p.available);setOpenChallenges(nextChallenges);saveReadingAccessSnapshot(learnerId,{completed:p.completed,available:p.available,openChallenges:nextChallenges});setDeviceProgress(false);setSaveError('');
       }
     }).catch(async error=>{
-      if(!controller.signal.aborted&&import.meta.env.DEV){try{const p=await loadDevelopmentReadingProgress(learnerId,controller.signal);if(controller.signal.aborted)return;setCompleted(p.completed);setAvailable(p.available);setOpenChallenges(p.openChallenges??[]);setOpenStops(p.openStops??[]);saveReadingAccessSnapshot(learnerId,{completed:p.completed,available:p.available,openChallenges:p.openChallenges??[]});setDeviceProgress(true);setSaveError(devicePracticeNotice(error));}catch{if(!controller.signal.aborted)setSaveError('Teacher access could not be verified. Please reconnect.');}}
+      if(!controller.signal.aborted&&import.meta.env.DEV){try{const p=await loadDevelopmentReadingProgress(learnerId,controller.signal);if(controller.signal.aborted)return;setCompleted(p.completed);progressKnown.current=true;setAvailable(p.available);setOpenChallenges(p.openChallenges??[]);setOpenStops(p.openStops??[]);saveReadingAccessSnapshot(learnerId,{completed:p.completed,available:p.available,openChallenges:p.openChallenges??[]});setDeviceProgress(true);setSaveError(devicePracticeNotice(error));}catch{if(!controller.signal.aborted)setSaveError('Teacher access could not be verified. Please reconnect.');}}
       else if(!controller.signal.aborted)setSaveError(error.message);
     });
     refresh();const timer=window.setInterval(refresh,15000);
@@ -164,7 +181,7 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
     return()=>{controller.abort();window.clearInterval(timer);window.removeEventListener('online',refresh);};
   },[learnerId,sandbox,round,initialTab]);
   if(initialTab==='camp')return <SoundLearningCamp learnerId={learnerId} onBack={onBack} reviewMode={reviewMode}/>;
-  if(lesson)return <div className={`chronicle-activity-shell ${activityLeaving?'is-completing':''}`}><div className="activity-exit-sparkles" aria-hidden="true">{[0,1,2,3,4,5,6,7].map(item=><i key={item}/>)}</div><div className="chronicle-activity-paper">{lesson==='blend'?<ChronicleBlendLesson learnerId={learnerId} index={chapter} onBack={()=>setLesson(null)} onComplete={()=>{const next=saveGuidedReadingStop(learnerId,stopKey('blend'));finishActivity('blend',()=>setVisited(next),pageAfterStop('blend',next,practiceFinished,completed.includes(selected.id)));}}/>:<CampSoundLesson onSupport={kind=>{if(!sandbox&&lessonTask.current)pathwayEvent(kind,selected.id,lesson.word,lessonTask.current);}} card={lesson} reviewMode={reviewMode} onBack={()=>setLesson(null)} onFinish={()=>{const next=saveGuidedReadingStop(learnerId,stopKey(lesson.word));const firstReward=selected.id==='gate'&&['mango','apple','top'].every(word=>next.includes(`gate:${word}`))&&!localStorage.getItem(`readlr_first_reward_v1_${learnerId}`);if(firstReward){localStorage.setItem(`readlr_first_reward_v1_${learnerId}`,'seen');setFeatureReward('Your Sticker Book and Sound Library are unlocked!');window.setTimeout(()=>setFeatureReward(''),4200);}finishActivity(lesson.word,()=>setVisited(next),pageAfterStop(lesson.word,next,practiceFinished,completed.includes(selected.id)));}}/>}</div></div>;
+  if(lesson)return <div className={`chronicle-activity-shell ${activityLeaving?'is-completing':''}`}><div className="activity-exit-sparkles" aria-hidden="true">{[0,1,2,3,4,5,6,7].map(item=><i key={item}/>)}</div><div className="chronicle-activity-paper">{lesson==='blend'?<ChronicleBlendLesson learnerId={learnerId} index={chapter} onBack={()=>setLesson(null)} onComplete={()=>{const before=readGuidedReadingStops(learnerId);const next=saveGuidedReadingStop(learnerId,stopKey('blend'));celebrateStickers(before,next,completed);finishActivity('blend',()=>setVisited(next),pageAfterStop('blend',next,practiceFinished,completed.includes(selected.id)));}}/>:<CampSoundLesson onSupport={kind=>{if(!sandbox&&lessonTask.current)pathwayEvent(kind,selected.id,lesson.word,lessonTask.current);}} card={lesson} reviewMode={reviewMode} onBack={()=>setLesson(null)} onFinish={()=>{const before=readGuidedReadingStops(learnerId);const next=saveGuidedReadingStop(learnerId,stopKey(lesson.word));celebrateStickers(before,next,completed);const firstReward=selected.id==='gate'&&['mango','apple','top'].every(word=>next.includes(`gate:${word}`))&&!localStorage.getItem(`readlr_first_reward_v1_${learnerId}`);if(firstReward){localStorage.setItem(`readlr_first_reward_v1_${learnerId}`,'seen');setFeatureReward('Your Sticker Book and Sound Library are unlocked!');window.setTimeout(()=>setFeatureReward(''),4200);}finishActivity(lesson.word,()=>setVisited(next),pageAfterStop(lesson.word,next,practiceFinished,completed.includes(selected.id)));}}/>}</div></div>;
   if(round)return <div data-book-checkpoint={round.checkpoint||undefined} className={`chronicle-activity-shell ${activityLeaving?'is-completing':''}`}><div className="activity-exit-sparkles" aria-hidden="true">{[0,1,2,3,4,5,6,7].map(item=><i key={item}/>)}</div><div className="chronicle-activity-paper"><ReadingRound key={`${round.chapter.id}-${round.checkpoint}`} learnerId={learnerId} previewMode={previewMode} reviewMode={reviewMode} localMode={deviceProgress} chapter={round.chapter} checkpoint={round.checkpoint}
     onBack={()=>setRound(null)} onPractice={()=>setRound({chapter:round.chapter,checkpoint:false})} onComplete={(passed,deviceOnly=false)=>{
       if(!sandbox&&round.checkpoint&&passed){pathwayEvent('book-complete',selected.id);pathwayEvent('stop-complete',selected.id,'check');}
@@ -172,6 +189,7 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
       const nextCompleted=passed?[...new Set([...completed,round.chapter.id])]:completed;
       const nextVisited=round.checkpoint?visited:saveGuidedReadingStop(learnerId,stopKey('games'));
       const targetPage=pageAfterStop(round.checkpoint?'check':'games',nextVisited,nextPracticed,nextCompleted.includes(round.chapter.id));
+      celebrateStickers(nextVisited,nextVisited,nextCompleted,!(deviceProgress||deviceOnly));
       if(passed){
         if(!sandbox&&(deviceProgress||deviceOnly))completeLocalReadingChapter(learnerId,round.chapter.id);
         const nextAvailable=[...new Set([...available,...availableLocalReadingChapters(nextCompleted)])];
@@ -184,6 +202,8 @@ export function ReadingJourney({learnerId,previewMode=false,reviewMode=false,onB
     }}/></div></div>;
   return <div className="chronicle-journey-shell">
     {saveError&&<p role="status" className="reading-preview">{saveError}</p>}
+    {(stickerHold||stickerReward.current)&&<span data-reward-popup hidden/>}
+    {stickerReward.current&&!stickerHold&&!mapCelebration&&!featureReward&&<StickerRewardDialog key={stickerReward.current.id} sticker={stickerReward.current} onClose={stickerReward.dismiss}/>}
     {featureReward&&<div className="reading-feature-unlock" role="status"><Sparkles/><div><strong>New places unlocked!</strong><span>{featureReward}</span></div></div>}
     <ChronicleBookWorld index={chapter} completed={completed.includes(selected.id)} practiceDone={practiceFinished} available={sandbox||available.includes(selected.id)} reviewMode={sandbox} openStops={openStops.filter(stop=>stop.startsWith(`${selected.id}:`)).map(stop=>stop.split(':')[1])} challengesOpen={openChallenges.includes(chapter+1)} onBack={onBack} onFinishBook={finishBook} celebrateStop={mapCelebration}
       bookPage={bookPage} onPageChange={setBookPage} visited={chapterVisited} onSound={card=>{startStop(card.word);setLesson(card);}} onBlend={()=>{startStop('blend');setLesson('blend');}}

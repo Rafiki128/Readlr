@@ -54,8 +54,8 @@ export function StickerBookView({onBack,learnerId,learnerName='Reader',completed
   </main>;
 }
 
-function CurrentStickerAlbum({onBack,learnerName,completedBooks,state}:{onBack:()=>void;learnerName:string;completedBooks:string[];state:LearnerCurriculumState}) {
-  const [selected,setSelected]=useState<AlbumSticker|null>(null);
+// Every reading sticker with its art and wording; the reward pop-up reuses these.
+export function readingStickers(completedBooks:string[]=[],state:LearnerCurriculumState=emptyLearnerCurriculumState()):AlbumSticker[] {
   const starter:AlbumSticker[]=([['mango','Mango Sound'],['apple','Apple Sound'],['top','Top Sound']] as const).map(([word,title])=>({
     id:`gate:${word}`,title,earned:state.guidedStops.includes(`gate:${word}`),art:<RewardStickerArt design={word}/>,
     requirement:`Finish the ${word} sound stop in Book 1, The First Gate.`,
@@ -65,7 +65,12 @@ function CurrentStickerAlbum({onBack,learnerName,completedBooks,state}:{onBack:(
     {id:`${chapter.id}:blend`,title:`${CHRONICLES[index].skill} Helper`,earned:state.guidedStops.includes(`${chapter.id}:blend`)||completedBooks.includes(chapter.id),art:<RewardStickerArt design={BOOK_STICKER_DESIGNS[index][0]}/>,requirement:`Finish the sound-joining stop in Book ${index+1}, ${chapter.title}.`,achievement:`You joined sounds into words in ${chapter.title}. This sticker celebrates your word practice!`},
     {id:`${chapter.id}:complete`,title:CHRONICLES[index].prize,earned:completedBooks.includes(chapter.id),art:<RewardStickerArt design={BOOK_STICKER_DESIGNS[index][1]}/>,requirement:`Complete Book ${index+1}, ${chapter.title}, including its final checkpoint.`,achievement:`You completed ${chapter.title} and its final reading checkpoint. You earned the ${CHRONICLES[index].prize} sticker!`},
   ]);
-  const stickers=[...starter,...bookStickers];
+  return [...starter,...bookStickers];
+}
+
+function CurrentStickerAlbum({onBack,learnerName,completedBooks,state}:{onBack:()=>void;learnerName:string;completedBooks:string[];state:LearnerCurriculumState}) {
+  const [selected,setSelected]=useState<AlbumSticker|null>(null);
+  const stickers=readingStickers(completedBooks,state);
   const earned=stickers.filter(sticker=>sticker.earned).length;
   const sayStickers=useMiloInstruction('Turn the pages and tap a sticker to remember how you earned it!');
   return <section className="rewards-page sticker-collection is-album-open"><div className="rewards-inner">

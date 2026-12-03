@@ -12,7 +12,7 @@ const LEARNER_PREFIXES = [
   'readlr_aral_reading_v1_', 'readlr_aral_round_v1_', 'readlr_aral_royal_library_v1_', 'readlr_aral_vowel_tower_v1_',
   'readlr_bridge_v2_learner_', 'readlr_camp_orientation_v1_', 'readlr_camp_unlock_v1_', 'readlr_curriculum_state_v1_',
   'readlr_cvc_magic_v1_', 'readlr_earned_progress_', 'readlr_explanation_v1_', 'readlr_first_reward_v1_',
-  'readlr_introduction_v1_', 'readlr_milo_guidance_v1_', 'readlr_practice_v1_', 'readlr_reset_epochs_',
+  'readlr_introduction_v1_', 'readlr_milo_guidance_v1_', 'readlr_practice_v1_', 'readlr_reset_epochs_', 'readlr_sticker_rewards_v1_',
 ];
 const USER_PREFIXES = ['readlr_progress_user_', 'readlr_new_frames_user_','readlr_classroom_message_', 'readlr_practice_day_', 'readlr_reminder_day_', 'readlr-survey-draft:'];
 // Older learner data that is not keyed by any id.
