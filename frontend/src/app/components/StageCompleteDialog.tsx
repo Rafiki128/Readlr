@@ -29,7 +29,7 @@ export function StageCompleteDialog({ stageTitle, frames, avatar, onClose, eyebr
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="top-0 left-0 translate-x-0 translate-y-0 h-[100dvh] w-screen max-w-none sm:max-w-none rounded-none border-0 bg-[var(--paper)] overflow-y-auto [align-content:safe_center] justify-items-center gap-5 p-6">
+      <DialogContent className="top-0 left-0 translate-x-0 translate-y-0 h-[100dvh] w-screen max-w-none sm:max-w-none rounded-none border-0 bg-[var(--paper)] overflow-y-auto [align-content:safe_center] justify-items-center gap-5 p-6 pb-28">
         <motion.div
           initial={reducedMotion ? false : { scale: 0.6, rotate: -10, opacity: 0 }}
           animate={{ scale: 1, rotate: 0, opacity: 1 }}
@@ -45,7 +45,8 @@ export function StageCompleteDialog({ stageTitle, frames, avatar, onClose, eyebr
             You unlocked {frames.length === 1 ? "a new frame" : "new frames"} for your picture. Pick one to wear!
           </DialogDescription>
         </div>
-        <div className="flex flex-wrap justify-center gap-8">
+        {/* Two borders per row on phones so several rewards fit without a long scroll. */}
+        <div className={frames.length > 1 ? "grid grid-cols-2 gap-x-3 gap-y-6 sm:flex sm:flex-wrap sm:justify-center sm:gap-8" : "flex flex-wrap justify-center gap-8"}>
           {frames.map((frame, index) => (
             <motion.div
               key={frame.id}
