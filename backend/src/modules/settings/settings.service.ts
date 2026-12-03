@@ -13,6 +13,8 @@ import { SettingsResponse, UpdateSettingsRequest } from './settings.types.js';
 
 function toResponse(settings: LearnerSettings): SettingsResponse {
   return {
+    milo_fur: settings.milo_fur ?? 'purple',
+    milo_scarf: settings.milo_scarf ?? 'mint',
     milo_voice: settings.milo_voice ?? 'milo',
     narration_mode: settings.narration_mode ?? 'concise',
     sound_volume: settings.sound_volume,

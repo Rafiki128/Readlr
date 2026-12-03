@@ -1,9 +1,12 @@
 import { supabase, unwrap } from '../db.js';
+import type { MiloFur, MiloScarf } from '../../modules/settings/settings.types.js';
 
 export interface LearnerSettings {
   id: number;
   user_id: number;
   sound_volume: number;
+  milo_fur?: MiloFur;
+  milo_scarf?: MiloScarf;
   milo_voice: 'milo' | 'classic';
   narration_mode: 'full' | 'concise';
   voice_feedback: boolean;

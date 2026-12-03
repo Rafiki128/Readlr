@@ -3,7 +3,7 @@ import { BRIDGE_LINES, type BridgeLine } from "../app/components/stageTwoContent
 import { stopAllGlobalAudio } from "./useAudioManager";
 import { narrationLines } from "./bridgeNarrationLines";
 import { resolveStageTwoAudioPath } from "../app/components/stageTwoAudio";
-import { getLearningSettings, learningVolume } from "./learningSettings";
+import { learningVolume } from "./learningSettings";
 import { voiceCandidates, withVoiceFallback } from "./miloVoice";
 import { resolveStageOneAudioPath } from "../app/components/stageOneAudio";
 import { observeAudioActivity, startAudioPlayback } from "./audioPlayback";
@@ -69,7 +69,7 @@ export function useBridgeAudio(basePath = "/audio/stage2", { instruction = false
   }
 
   function playFile(path: string, onProgress?: (fraction: number) => void) {
-    const paths = voiceCandidates(path, getLearningSettings().milo_voice)
+    const paths = voiceCandidates(path)
       .map(candidate => resolveStageTwoAudioPath(resolveStageOneAudioPath(candidate)));
     const player = withVoiceFallback(new Audio(), paths);
     player.volume = learningVolume();

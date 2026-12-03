@@ -7,29 +7,26 @@ const original = "/audio/stage1/Stage1MiloIntro.wav";
 const preferred = "/audio/stage1/default-milo/Stage1MiloIntro.wav";
 const classic = "/audio/stage1/classic-milo/Stage1MiloIntro.wav";
 
-test("new Milo is default, valid choices persist in runtime and reset between learners", () => {
+test("a legacy saved voice cannot override Milo's default playback", () => {
   resetLearningSettings();
-  assert.equal(getLearningSettings().milo_voice, "milo");
-  updateLearningSettings({ milo_voice: "classic" });
-  assert.equal(getLearningSettings().milo_voice, "classic");
-  updateLearningSettings({ milo_voice: "invalid" as never });
-  assert.equal(getLearningSettings().milo_voice, "classic");
-  resetLearningSettings();
-  assert.equal(getLearningSettings().milo_voice, "milo");
+  const legacySettings = { milo_voice: "classic", sound_volume: 55 };
+  updateLearningSettings(legacySettings);
+  assert.equal(Object.hasOwn(getLearningSettings(), "milo_voice"), false);
+  assert.equal(getLearningSettings().sound_volume, 55);
+  assert.deepEqual(voiceCandidates(original, { [original]: preferred }), [preferred, classic]);
 });
 
 test("missing new recordings immediately use originals, partial packs fall back per line", () => {
-  assert.deepEqual(voiceCandidates(original, "milo"), [classic]);
-  assert.deepEqual(voiceCandidates(original, "milo", { [original]: preferred }), [preferred, classic]);
-  assert.deepEqual(voiceCandidates(original, "classic", { [original]: preferred }), [classic]);
-  assert.deepEqual(voiceCandidates("blob:child-recording", "milo", { "blob:child-recording": preferred }), ["blob:child-recording"]);
+  assert.deepEqual(voiceCandidates(original), [classic]);
+  assert.deepEqual(voiceCandidates(original, { [original]: preferred }), [preferred, classic]);
+  assert.deepEqual(voiceCandidates("blob:child-recording", { "blob:child-recording": preferred }), ["blob:child-recording"]);
 });
 
 test("stage paths are idempotent and crown reuse resolves the correct stage folder", () => {
   assert.equal(classicRecordingPath(classic), classic);
   assert.equal(classicRecordingPath(preferred), preferred);
-  assert.deepEqual(voiceCandidates("/audio/stage3/../stage1/A.wav", "milo"), ["/audio/stage1/classic-milo/A.wav"]);
-  assert.deepEqual(voiceCandidates("/audio/stage3/../stage2/PronounceMA.wav", "classic"), ["/audio/stage2/classic-milo/PronounceMA.wav"]);
+  assert.deepEqual(voiceCandidates("/audio/stage3/../stage1/A.wav"), ["/audio/stage1/classic-milo/A.wav"]);
+  assert.deepEqual(voiceCandidates("/audio/stage3/../stage2/PronounceMA.wav"), ["/audio/stage2/classic-milo/PronounceMA.wav"]);
   assert.equal(classicRecordingPath("blob:child-recording"), "blob:child-recording");
 });
 
