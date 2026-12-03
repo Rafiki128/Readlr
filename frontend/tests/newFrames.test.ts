@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { newFramesStorageKey, queueNewFrames, takeNewFrames } from '../src/hooks/newFrames.ts';
 import { clearLearnerDeviceData } from '../src/hooks/learnerDeviceData.ts';
 
@@ -31,6 +32,15 @@ test('a damaged queue is ignored instead of breaking the home screen', () => {
   assert.deepEqual(takeNewFrames(storage, 3), []);
   storage.setItem(newFramesStorageKey(3), JSON.stringify([{ id: 'x' }, { id: 2, name: 'Ok', asset_key: 'ok' }]));
   assert.deepEqual(takeNewFrames(storage, 3), [{ id: 2, name: 'Ok', asset_key: 'ok' }]);
+});
+
+test('the border celebration waits for the downloads dialog and the world tour', () => {
+  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const downloads = readFileSync(new URL('../src/app/components/BookResourceDownloads.tsx', import.meta.url), 'utf8');
+  assert.match(app, /earnedFrames && currentScreen === "stage-selection"[^\n]*!downloadsOpen && !worldTourOpen/);
+  assert.match(app, /<BookResourceDownloads[^\n]*onOpenChange=\{setDownloadsOpen\}/);
+  assert.match(downloads, /onOpenChange\?\.\(true\);\s*return \(\) => onOpenChange\?\.\(false\);/);
+  assert.match(downloads, /<Dialog\.Root open=\{isOpen\}/);
 });
 
 test('logout clears the account border queue', () => {

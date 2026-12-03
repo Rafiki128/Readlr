@@ -19,7 +19,7 @@ function readChoice(): Choice {
 
 const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'caches' in window && !!crypto.subtle;
 
-export function BookResourceDownloads({ offer, requested, onClose }: { offer: boolean; requested: boolean; onClose: () => void }) {
+export function BookResourceDownloads({ offer, requested, onClose, onOpenChange }: { offer: boolean; requested: boolean; onClose: () => void; onOpenChange?: (open: boolean) => void }) {
   const [choice, setChoice] = useState<Choice>(readChoice);
   const [phase, setPhase] = useState<Phase>('checking');
   const [manifest, setManifest] = useState<BookResourceManifest | null>(null);
@@ -157,7 +157,14 @@ export function BookResourceDownloads({ offer, requested, onClose }: { offer: bo
   const downloading = phase === 'downloading';
   const autoOffer = offer && choice === null && phase === 'available' && !ready;
   const percent = progress?.totalBytes ? Math.min(100, Math.floor(progress.bytes * 100 / progress.totalBytes)) : 0;
-  return <Dialog.Root open={requested || stayOpen || autoOffer} onOpenChange={open => { if (!open) close(); }}>
+  const isOpen = requested || stayOpen || autoOffer;
+  // Tells the app while this dialog is showing so other pop-ups can wait their turn.
+  useEffect(() => {
+    if (!isOpen) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [isOpen, onOpenChange]);
+  return <Dialog.Root open={isOpen} onOpenChange={open => { if (!open) close(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="book-download-overlay" />
       <Dialog.Content className="book-download-dialog">

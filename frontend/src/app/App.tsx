@@ -404,6 +404,7 @@ function AppContent() {
   const [worldTourOpen,setWorldTourOpen]=useState(false);
   const [replayCampOrientation,setReplayCampOrientation]=useState(false);
   const [bookDownloadsOpen,setBookDownloadsOpen]=useState(false);
+  const [downloadsOpen,setDownloadsOpen]=useState(false);
   useEffect(()=>{setWorldTourOpen(false);setReplayCampOrientation(false);setBookDownloadsOpen(false);},[learnerId]);
   useEffect(()=>{
     if(currentScreen==='stage-selection'&&learnerId&&!curriculumState.loading&&shouldShowWorldTour(curriculumState.state,freshLogin))setWorldTourOpen(true);
@@ -964,7 +965,7 @@ function AppContent() {
           />
         )}
 
-        {earnedFrames && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && (
+        {earnedFrames && currentScreen === "stage-selection" && !stageComplete && !stickerReward && !journeyActivityOpen && !downloadsOpen && !worldTourOpen && (
           <StageCompleteDialog
             eyebrow="New border"
             title={earnedFrames.length === 1 ? "You earned a new border!" : "You earned new borders!"}
@@ -1022,7 +1023,7 @@ function AppContent() {
         )}
       </div>
       {worldTourOpen&&currentScreen==='stage-selection'&&<ReadingWorldTour onFinish={finishWorldTour}/>}
-      {learnerId && <BookResourceDownloads key={learnerId} requested={bookDownloadsOpen} onClose={() => setBookDownloadsOpen(false)}
+      {learnerId && <BookResourceDownloads key={learnerId} requested={bookDownloadsOpen} onClose={() => setBookDownloadsOpen(false)} onOpenChange={setDownloadsOpen}
         offer={!worldTourOpen && (currentScreen === 'welcome' || currentScreen === 'stage-selection')} />}
     </div>
   );
