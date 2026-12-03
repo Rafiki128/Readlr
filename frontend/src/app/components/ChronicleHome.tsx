@@ -26,6 +26,7 @@ interface Props {
   curriculumState?:LearnerCurriculumState; completedBooks?:string[]; bookOneOverride?:boolean;
   onOpenBook:(index:number)=>void; onOpenCamp:()=>void;
   onProgress?:()=>void; onStickers?:()=>void; onSounds?:()=>void; onAchievements?:()=>void;
+  tourOpen?:boolean;
 }
 
 function OpenBookCtaIcon() {
@@ -43,7 +44,7 @@ function OpenBookCtaIcon() {
   );
 }
 
-export function ChronicleHome({learnerId,reviewMode=false,blocked=false,initialIndex,onFocusBook,onOpenBook,onOpenCamp,curriculumState=emptyLearnerCurriculumState(),completedBooks=[],bookOneOverride=false}:Props) {
+export function ChronicleHome({learnerId,reviewMode=false,blocked=false,initialIndex,onFocusBook,onOpenBook,onOpenCamp,curriculumState=emptyLearnerCurriculumState(),completedBooks=[],bookOneOverride=false,tourOpen=false}:Props) {
   const cached=learnerId?readReadingAccessSnapshot(learnerId):null;
   const storedFocus=readReadingCarouselFocus(learnerId);
   const suggestedFocus=cached?Math.max(0,READING_CHAPTERS.findIndex(c=>cached.available.includes(c.id)&&!cached.completed.includes(c.id))):0;
@@ -187,7 +188,7 @@ export function ChronicleHome({learnerId,reviewMode=false,blocked=false,initialI
   },[learnerId,reviewMode,retry]);
   const book=CHRONICLES[index],chapter=READING_CHAPTERS[index];
   const unlocked=!blocked&&(reviewMode||DEV_UNLOCK_ALL||(index===0?access.bookOne:true)&&available.includes(chapter.id));
-  const sayBook=useMiloInstruction(opening?undefined:unlocked?`${chapter.title}. ${book.subtitle}. Tap ${doneBooks.has(chapter.id)?'Read again':'Open this book'} to start.`:`${chapter.title}. This book is still locked.`);
+  const sayBook=useMiloInstruction(opening||tourOpen?undefined:unlocked?`${chapter.title}. ${book.subtitle}. Tap ${doneBooks.has(chapter.id)?'Read again':'Open this book'} to start.`:`${chapter.title}. This book is still locked.`);
   // Book 1 opens after the Learning Camp practices, so its button leads there instead of sitting disabled.
   const campFirst=index===0&&!unlocked&&!blocked&&!loadingBooks&&!status&&!access.bookOne;
   const goTo=(kind:string,action:()=>void)=>{setDestination(kind);transition.exit(action,kind==='camp'?CAMP_ARRIVAL_MS:650);};

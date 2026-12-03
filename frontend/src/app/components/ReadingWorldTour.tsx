@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Volume2 } from 'lucide-react';
 import { CharacterCompanion } from './CharacterCompanion';
 import { LandmarkArt } from './AdventureArt';
 import { useBridgeAudio } from '../../hooks/useBridgeAudio';
-import { miloLine, stopMiloScript } from '../../hooks/miloScripts';
+import { MILO_SCRIPT_FILES, stopMiloScript } from '../../hooks/miloScripts';
 import './readingWorldTour.css';
 
 export const WORLD_TOUR_STOPS = [
@@ -43,10 +43,8 @@ export function ReadingWorldTour({onFinish}:{onFinish:()=>void}) {
     target?.classList.add('world-tour-target');
     return()=>{target?.classList.remove('world-tour-target');};
   },[stop]);
-  // Next waits until Milo finishes this stop; only the newest reading counts, so a replay never ends the wait early.
-  const [heard,setHeard]=useState<string>();
-  const said=useRef(0);
-  const speak=()=>{const id=++said.current,current=stop.id;void audio.narrateText(miloLine(stop.id,stop.text)).catch(()=>{}).then(()=>{if(id===said.current)setHeard(current);});};
+  // Plays only Milo's recording; if it fails the text stays on screen and Next still works.
+  const speak=()=>{void audio.play(MILO_SCRIPT_FILES[stop.id]).catch(()=>{});};
   useEffect(()=>{
     speak();
     return()=>{audio.stop();};
@@ -62,7 +60,7 @@ export function ReadingWorldTour({onFinish}:{onFinish:()=>void}) {
         <Dialog.Title>{stop.title}</Dialog.Title>
         <Dialog.Description>{stop.text}</Dialog.Description>
         <progress value={step+1} max={WORLD_TOUR_STOPS.length} aria-label="World tour progress"/>
-        <footer><button disabled={step===0} onClick={()=>move(step-1)} aria-label="Previous tour step" title="Previous"><ArrowLeft/></button><span>{step+1} of {WORLD_TOUR_STOPS.length}</span><button className="reading-tour-next" disabled={heard!==stop.id} onClick={()=>step===WORLD_TOUR_STOPS.length-1?finish():move(step+1)}>{step===WORLD_TOUR_STOPS.length-1?'Go to Learning Camp':'Next'}<ArrowRight/></button></footer>
+        <footer><button disabled={step===0} onClick={()=>move(step-1)} aria-label="Previous tour step" title="Previous"><ArrowLeft/></button><span>{step+1} of {WORLD_TOUR_STOPS.length}</span><button className="reading-tour-next" onClick={()=>step===WORLD_TOUR_STOPS.length-1?finish():move(step+1)}>{step===WORLD_TOUR_STOPS.length-1?'Go to Learning Camp':'Next'}<ArrowRight/></button></footer>
         <button className="reading-tour-skip" onClick={finish}>Skip to Learning Camp</button>
       </div>
     </Dialog.Content>

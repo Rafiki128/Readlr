@@ -64,6 +64,30 @@ test('tour uses a clear spotlight and replays Camp without lowering saved progre
   assert.doesNotMatch(camp,/complete&&\(mic==='ready'\|\|mic==='skipped'\)/);
 });
 
+test('tour speaker plays only Milo recordings, never the computer voice',()=>{
+  const tour=readFileSync(new URL('../src/app/components/ReadingWorldTour.tsx',import.meta.url),'utf8');
+  assert.match(tour,/audio\.play\(MILO_SCRIPT_FILES\[stop\.id\]\)/);
+  assert.doesNotMatch(tour,/narrateText|miloLine|speechSynthesis/);
+});
+
+test('tour Next never waits for Milo, and a failed recording cannot block it',()=>{
+  const tour=readFileSync(new URL('../src/app/components/ReadingWorldTour.tsx',import.meta.url),'utf8');
+  assert.doesNotMatch(tour,/heard/);
+  assert.match(tour,/<button className="reading-tour-next" onClick=/);
+  assert.match(tour,/audio\.play\([^)]*\)\)?\.catch\(/);
+  assert.match(tour,/aria-label="Listen to Milo's tour guide"[^>]*onClick=\{\(\)=>\{audio\.stop\(\);stopMiloScript\(\);speak\(\);\}\}/);
+  assert.match(tour,/className="reading-tour-skip" onClick=\{finish\}/);
+});
+
+test('home book narration stays quiet while the world tour is open',()=>{
+  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  assert.match(app,/<StageSelection[\s\S]*?tourOpen=\{worldTourOpen\}\s*\/>/);
+  const stages=readFileSync(new URL('../src/app/components/StageSelection.tsx',import.meta.url),'utf8');
+  assert.match(stages,/<ChronicleHome [^\n]*tourOpen=\{tourOpen\}\/>/);
+  const home=readFileSync(new URL('../src/app/components/ChronicleHome.tsx',import.meta.url),'utf8');
+  assert.match(home,/useMiloInstruction\(opening\|\|tourOpen\?undefined:/);
+});
+
 test('avatar editor contains the border picker without repeated wear labels',()=>{
   const profile=readFileSync(new URL('../src/app/components/ProfilePage.tsx',import.meta.url),'utf8');
   assert.doesNotMatch(profile,/Ready to wear|Wear this border|Wearing now/);
