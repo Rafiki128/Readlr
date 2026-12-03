@@ -60,9 +60,9 @@ test('releasing an old turn after being interrupted does not free the new one', 
   await assert.rejects(waiting, { name: 'AbortError' });
 });
 
-test('first-time tour and Book 1 guide wait for Milo to finish before moving on', () => {
+test('Book 1 guide waits for Milo to finish while the world tour never locks Next', () => {
   const tour = readFileSync(new URL('../src/app/components/ReadingWorldTour.tsx', import.meta.url), 'utf8');
-  assert.match(tour, /className="reading-tour-next" disabled=\{heard!==stop\.id\}/);
+  assert.match(tour, /className="reading-tour-next" onClick=/);
   assert.match(tour, /reading-tour-skip/);
   const guide = readFileSync(new URL('../src/app/components/Book1Guide.tsx', import.meta.url), 'utf8');
   assert.match(guide, /book1-guide__ok" disabled=\{!heard\}/);

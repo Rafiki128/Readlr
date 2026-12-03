@@ -874,6 +874,7 @@ function AppContent() {
             curriculumState={curriculumState.state}
             completedBooks={completedBooks}
             bookOneOverride={bookOneOverride}
+            tourOpen={worldTourOpen}
           />
         )}
 
