@@ -17,6 +17,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5173';
       }
     });
     let auth = 503, profile = 503, canSave = false, recoveredCheckpoint = 0;
+    let holdSave;
     const id = '00000000-0000-4000-8000-000000000001';
     let checkpoint = { id, words: ['mat', 'tap', 'sat'], results: { 0: 'matched', 1: 'matched', 2: 'matched' }, passed: false };
     let remote = {
@@ -45,6 +46,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5173';
       } else if (path.endsWith('/evidence/me/curriculum-state')) {
         if (req.method() === 'PUT') {
           const incoming = req.postDataJSON();
+          if (holdSave) await holdSave;
           if (!canSave) { status = 503; json = { message: 'Temporary write failure' }; }
           else if (incoming.resetRevision !== remote.resetRevision) { status = 409; json = { code: 'curriculum_reset', state: remote }; }
           else { remote = { ...incoming, pendingSync: false, updatedAt: new Date().toISOString() }; json = remote; }
@@ -81,6 +83,22 @@ const base = process.argv[3] || 'http://127.0.0.1:5173';
       patchLearnerCurriculumState(45, { guidedStops: [...readLearnerCurriculumState(45).guidedStops, stop] });
     }, stop);
     const readLocal = () => page.evaluate(() => JSON.parse(localStorage.getItem('readlr_curriculum_state_v1_45')));
+    const ordinaryToast = page.getByRole('status').filter({ hasText: /Saved on this device|Progress synced to your account|Account sync is unavailable/i });
+    canSave = true;
+    let releaseSave;
+    holdSave = new Promise(resolve => { releaseSave = resolve; });
+    const sending = page.waitForRequest(r => r.url().endsWith('/curriculum-state') && r.method() === 'PUT');
+    await finishStop('gate:tap');
+    assert.equal(await ordinaryToast.count(), 0);
+    await sending;
+    assert.equal(await ordinaryToast.count(), 0);
+    releaseSave();
+    holdSave = null;
+    const waitForSaved = () => page.waitForFunction(() => JSON.parse(localStorage.getItem('readlr_curriculum_state_v1_45'))?.pendingSync === false);
+    await waitForSaved();
+    assert.ok(remote.guidedStops.includes('gate:tap'));
+    assert.equal(await ordinaryToast.count(), 0);
+    canSave = false;
     const failed = page.waitForResponse(r => r.url().endsWith('/curriculum-state') && r.request().method() === 'PUT' && r.status() === 503);
     await finishStop('gate:mango');
     await failed;
@@ -94,7 +112,9 @@ const base = process.argv[3] || 'http://127.0.0.1:5173';
     await pending.waitFor();
     canSave = true;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await page.getByText('Progress synced to your account.', { exact: true }).waitFor();
+    await waitForSaved();
+    await pending.waitFor({ state: 'hidden' });
+    assert.equal(await ordinaryToast.count(), 0);
     assert.equal((await readLocal()).pendingSync, false);
     assert.ok(remote.guidedStops.includes('gate:mango'));
 
