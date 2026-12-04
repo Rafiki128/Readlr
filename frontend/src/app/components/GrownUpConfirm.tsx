@@ -13,6 +13,7 @@ const WIDE_TOUCH = { ...TOUCH, paddingInline: 20 };
 interface GrownUpConfirmProps {
   className?: string;
   open: boolean;
+  narration?: boolean;
   question: string;
   children?: ReactNode;
   confirmLabel?: string;
@@ -23,7 +24,7 @@ interface GrownUpConfirmProps {
 }
 
 // Adult-only confirmation in Milo's tour card; No is on the left and focused first as the safer choice.
-export function GrownUpConfirm({ className, open, question, children, confirmLabel = 'Yes', confirmDisabled = false, busy = false, onConfirm, onCancel }: GrownUpConfirmProps) {
+export function GrownUpConfirm({ className, open, narration = true, question, children, confirmLabel = 'Yes', confirmDisabled = false, busy = false, onConfirm, onCancel }: GrownUpConfirmProps) {
   const audio = useBridgeAudio();
   const noButton = useRef<HTMLButtonElement>(null);
   const cancel = () => { audio.stop(); if (!busy) onCancel(); };
@@ -35,8 +36,8 @@ export function GrownUpConfirm({ className, open, question, children, confirmLab
         <div className="reading-tour-guide">
           <CharacterCompanion size={60} state={audio.isPlaying ? 'speaking' : 'idle'}/>
           <Dialog.Description asChild><span>{GROWN_UP_LINE}</span></Dialog.Description>
-          <button style={TOUCH} aria-label="Listen to Milo" title="Listen to Milo"
-            onClick={() => { audio.stop(); void audio.narrateText({ file: '', text: `${question} ${GROWN_UP_LINE}` }).catch(() => {}); }}><Volume2/></button>
+          {narration && <button style={TOUCH} aria-label="Listen to Milo" title="Listen to Milo"
+            onClick={() => { audio.stop(); void audio.narrateText({ file: '', text: `${question} ${GROWN_UP_LINE}` }).catch(() => {}); }}><Volume2/></button>}
         </div>
         <Dialog.Title>{question}</Dialog.Title>
         {children}

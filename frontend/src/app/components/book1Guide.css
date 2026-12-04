@@ -2,7 +2,6 @@
 .book1-guide{position:fixed;inset:0;z-index:900;pointer-events:none}
 .book1-guide__shade{position:fixed;inset:0;background:rgba(18,24,38,.55);pointer-events:auto}
 .book1-guide__shade--look{background:transparent}
-.book1-guide__ok:disabled{opacity:.55;cursor:default}
 .book1-guide__shade--choose{z-index:900}
 .book1-guide-choose{position:fixed;z-index:901;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 32px));display:grid;justify-items:center;gap:14px;padding:20px;border-radius:16px;background:#fffdf5;color:#1F2430;border:3px solid var(--accent);box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .book1-guide-choose h2{margin:0;font-size:22px;font-weight:600}

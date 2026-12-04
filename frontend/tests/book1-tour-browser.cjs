@@ -38,6 +38,11 @@ const screenshot = (page, name) => process.env.READLR_QA_DIR
     desktop.on('pageerror', error => errors.push(error.message));
     await openBook(desktop, 'Show me how');
     await turn(desktop);
+    await desktop.getByRole('button', { name: 'Show me again', exact: true }).click();
+    const guide = desktop.getByRole('dialog', { name: 'Book guide' });
+    await guide.getByText('Tap the arrow to turn the page.', { exact: true }).waitFor();
+    assert.equal(await guide.getByRole('button', { name: /hear|listen/i }).count(), 0);
+    await turn(desktop);
     await next(desktop).click();
     await desktop.getByText('Tap the glowing stop to start.', { exact: true }).waitFor();
     await turn(desktop);

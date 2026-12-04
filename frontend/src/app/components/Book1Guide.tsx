@@ -7,7 +7,6 @@ import { Book1WorkedExample, readBook1Example } from './Book1WorkedExample';
 import type { Box } from './book1IdleSteps';
 import { CharacterCompanion } from './CharacterCompanion';
 import { GrownUpConfirm } from './GrownUpConfirm';
-import { HearMiloButton, useMiloInstruction } from './MiloSays';
 import { patchLearnerCurriculumState, readLearnerCurriculumState } from '../../hooks/learnerCurriculumState';
 import { readResetEpoch } from './progressReset';
 import { speakerBusy } from '../../hooks/speaker';
@@ -91,9 +90,6 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
   const line = focus?.kind === 'tap' ? `Watch me tap ${focus.piece.text}.`
     : picture ? `Watch ${picture} go into the ${picture[0]} basket.` : step?.line;
   const trying = Boolean(step?.interactive && watched.has(step.id));
-  const [heardLine, setHeardLine] = useState<string>();
-  const say = useMiloInstruction(trying ? 'Now you try.' : line, setHeardLine);
-  const heard = heardLine === line;
   const handOff = () => {
     if (step) setWatched(current => new Set([...current, step.id]));
   };
@@ -115,12 +111,12 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
     return () => { document.removeEventListener('click', onTap, true); if (watch) window.clearInterval(watch); };
   }, [step, trying]);
 
-  // After the demo and Milo's line, control goes back to the learner.
+  // Worked examples handle their own timing; a simple pointer gets one tap demonstration.
   useEffect(() => {
-    if (!step?.interactive || !heard || trying || focus) return;
+    if (!step?.interactive || trying || focus) return;
     const timer = window.setTimeout(handOff, TAP_DEMO_MS);
     return () => window.clearTimeout(timer);
-  }, [step, heard, trying, !!focus]);
+  }, [step, trying, !!focus]);
 
   useEffect(() => {
     if (!step || trying) return;
@@ -135,7 +131,6 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
   }, [step, trying]);
 
   function watchAgain(id: GuideStepId) {
-    setHeardLine(undefined);
     setWatched(current => new Set([...current].filter(item => item !== id)));
   }
 
@@ -146,7 +141,7 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
   }
 
   function showAgainNow() {
-    setReplay(true); setHeardLine(undefined); setWatched(new Set());
+    setReplay(true); setWatched(new Set());
     setProgress({ done: new Set(), skipped: false });
   }
 
@@ -189,16 +184,16 @@ export function Book1Guide({ learnerId, save }: { learnerId: number; save: boole
       {!trying && <div className="book1-guide__shade book1-guide__shade--look" />}
       <HintRing box={box} />
       {!trying && (focus
-        ? heard && <Book1WorkedExample key={step.id} example={focus} speakWord onDone={handOff} />
+        ? <Book1WorkedExample key={step.id} example={focus} onDone={handOff} />
         : from && !step.dragTo && <HintHand key={step.id} from={from} />)}
       <div className="book1-guide__bubble" style={{ ...bubbleStyle, left: Math.max(16, Math.min(w - 336, (box.left + box.right) / 2 - 160)) }}>
         <CharacterCompanion size={56} state="idle" />
         <p role="status">{trying ? <><Pointer aria-hidden="true" />Now you try.</> : line}</p>
-        {trying ? <button type="button" className="book1-guide__replay" aria-label="Show me again" onClick={() => watchAgain(step.id)}><RotateCcw aria-hidden="true" /></button> : <HearMiloButton onClick={say} />}
-        {!step.interactive && <button type="button" className="book1-guide__ok" disabled={!heard} onClick={() => finish(step.id)}><ThumbsUp aria-hidden="true" />OK</button>}
+        {trying && <button type="button" className="book1-guide__replay" aria-label="Show me again" onClick={() => watchAgain(step.id)}><RotateCcw aria-hidden="true" /></button>}
+        {!step.interactive && <button type="button" className="book1-guide__ok" onClick={() => finish(step.id)}><ThumbsUp aria-hidden="true" />OK</button>}
         <button type="button" className="book1-guide__skip" onClick={() => setConfirm(true)} aria-label="Skip the guide"><X aria-hidden="true" /><span>Skip tour</span></button>
       </div>
-      <GrownUpConfirm open={confirm} question="Skip the guide?" confirmLabel="Yes" onConfirm={skip} onCancel={() => setConfirm(false)} />
+      <GrownUpConfirm open={confirm} narration={false} question="Skip the guide?" confirmLabel="Yes" onConfirm={skip} onCancel={() => setConfirm(false)} />
     </div>
   </>;
 }

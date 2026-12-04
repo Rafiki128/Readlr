@@ -56,7 +56,7 @@ import { ProfilePage } from "./components/ProfilePage";
 import { useDarkMode } from "./hooks/useDarkMode";
 import { sendAppOpenOnce } from "./hooks/learnerEvents";
 import { AdminDashboard } from "./components/AdminDashboard";
-import { CircleCheck, Cloud, CloudOff, RotateCw } from 'lucide-react';
+import { CloudOff, RotateCw } from 'lucide-react';
 
 // Password reset confirmation component import
 import { ResetPasswordConfirm } from "../modules/auth/components/ResetPasswordConfirm";
@@ -830,12 +830,9 @@ function AppContent() {
       <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex max-w-[calc(100%-2rem)] flex-col items-end gap-2">
         {classroom.reconnecting&&<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 shadow-sm">Reconnecting to Readlr. Some online actions may be delayed.</p>}
         {curriculumState.status!=='idle'&&<div role="status" className="flex max-w-sm items-center gap-2 rounded-lg border border-teal-200 bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] shadow-sm">
-          {curriculumState.status==='saved'?<CircleCheck aria-hidden size={18} className="shrink-0 text-teal-700"/>:
-            curriculumState.status==='syncing'?<Cloud aria-hidden size={18} className="shrink-0 text-teal-700"/>:<CloudOff aria-hidden size={18} className="shrink-0 text-amber-700"/>}
-          <span>{curriculumState.status==='saved'?'Progress synced to your account.':
-            curriculumState.status==='syncing'?'Saved on this device. Syncing...':
-            curriculumState.status==='pending'?'Saved on this device. Waiting to sync.':'Account sync is unavailable.'}</span>
-          {(curriculumState.status==='pending'||curriculumState.status==='unavailable')&&<button type="button" aria-label="Retry progress sync" title="Retry progress sync" className="pointer-events-auto grid size-9 shrink-0 place-items-center rounded-md hover:bg-teal-100 focus-visible:outline focus-visible:outline-teal-700" onClick={curriculumState.retry}><RotateCw size={16}/></button>}
+          <CloudOff aria-hidden size={18} className="shrink-0 text-amber-700"/>
+          <span>{curriculumState.status==='pending'?'Saved on this device. Waiting to sync.':'Account sync is unavailable.'}</span>
+          <button type="button" aria-label="Retry progress sync" title="Retry progress sync" className="pointer-events-auto grid size-9 shrink-0 place-items-center rounded-md hover:bg-teal-100 focus-visible:outline focus-visible:outline-teal-700" onClick={curriculumState.retry}><RotateCw size={16}/></button>
         </div>}
       </div>
       {showLearnerHeader && (

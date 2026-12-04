@@ -7,7 +7,7 @@ import { acceptCurriculumReceipt, isCurriculumSnapshot, reconcileCurriculum } fr
 import { recoveryDelay, RequestStatusError } from '../../hooks/connectionRecovery';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
-type SyncStatus = 'idle' | 'syncing' | 'pending' | 'saved' | 'unavailable';
+type SyncStatus = 'idle' | 'pending' | 'unavailable';
 
 function hydrateLegacy(learnerId: number, state: LearnerCurriculumState, reset: boolean) {
   if (reset) localStorage.removeItem(`readlr_first_reward_v1_${learnerId}`);
@@ -34,8 +34,9 @@ export function useLearnerCurriculumState(learnerId: number | null, token: strin
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
     let loaded = false, requested = false, running = false, failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let savedNotice: ReturnType<typeof setTimeout> | undefined;
-    const show = (state: LearnerCurriculumState, status: SyncStatus, loading = false) => {
+    let syncStatus: SyncStatus = 'idle';
+    const show = (state: LearnerCurriculumState, status: SyncStatus = syncStatus, loading = false) => {
+      syncStatus = status;
       if (!controller.signal.aborted) setView({ account, state, status, loading });
     };
     const read = () => readLearnerCurriculumState(learnerId);
@@ -79,20 +80,15 @@ export function useLearnerCurriculumState(learnerId: number | null, token: strin
         }
         const local = read();
         if (!local.pendingSync) { show(local, 'idle'); return; }
-        clearTimeout(savedNotice);
-        show(local, 'syncing');
+        show(local);
         const sent = localStorage.getItem(storageKey);
         const remote = await request('PUT', local);
         if (!isCurrent()) return;
         const receipt = remote.reset ? { state: { ...remote.state, pendingSync: false }, reset: true }
           : acceptCurriculumReceipt(read(), remote.state, localStorage.getItem(storageKey) !== sent);
         const confirmed = accept(receipt);
-        if (confirmed.pendingSync) { requested = true; show(confirmed, 'pending'); }
-        else if (receipt.reset) show(confirmed, 'idle');
-        else {
-          show(confirmed, 'saved');
-          savedNotice = setTimeout(() => { if (!read().pendingSync) show(read(), 'idle'); }, 4000);
-        }
+        if (confirmed.pendingSync) requested = true;
+        show(confirmed, 'idle');
         failures = 0;
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -111,15 +107,14 @@ export function useLearnerCurriculumState(learnerId: number | null, token: strin
     retryRef.current = retry;
     const changed = (event: Event) => {
       if ((event as CustomEvent).detail?.learnerId !== learnerId) return;
-      clearTimeout(savedNotice);
-      show(read(), 'pending');
+      show(read());
       if (running) requested = true;
       else schedule(450);
     };
     const storage = (event: StorageEvent) => {
       if (event.key !== storageKey) return;
       const state = read();
-      show(state, state.pendingSync ? 'pending' : 'idle');
+      show(state, state.pendingSync ? syncStatus : 'idle');
       if (state.pendingSync) { if (running) requested = true; else schedule(450); }
     };
     const visible = () => { if (!document.hidden && (!loaded || read().pendingSync)) retry(); };
@@ -132,7 +127,6 @@ export function useLearnerCurriculumState(learnerId: number | null, token: strin
     return () => {
       controller.abort();
       clearTimeout(timer);
-      clearTimeout(savedNotice);
       retryRef.current = null;
       window.removeEventListener(CURRICULUM_STATE_CHANGED, changed);
       window.removeEventListener('storage', storage);

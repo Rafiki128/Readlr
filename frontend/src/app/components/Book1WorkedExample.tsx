@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Mic, Pointer } from 'lucide-react';
-import { useBridgeAudio } from '../../hooks/useBridgeAudio';
 import { ReadingAnchorArt } from './ReadingAnchorArt';
 import { ORCHARD_ANCHORS } from './firstGateLogic';
 import type { Box } from './book1IdleSteps';
@@ -79,24 +78,16 @@ function PieceFace({ piece }: { piece: Piece }) {
 const flatBox = (box: Box) => ({ left: box.left, top: box.top, width: width(box), height: height(box) });
 
 /** The example paints copies only: nothing here calls the activity's handlers. */
-export function Book1WorkedExample({ example, speakWord = false, onDone }: { example: Example; speakWord?: boolean; onDone: () => void }) {
+export function Book1WorkedExample({ example, onDone }: { example: Example; onDone: () => void }) {
   const reduced = useReducedMotion();
-  const voice = useBridgeAudio('/audio/stage3', { instruction: true });
   const callback = useRef(onDone);
   callback.current = onDone;
   const word = example.kind === 'sequence' ? example.word : undefined;
   const settle = example.kind === 'sequence' ? 220 + example.moves.length * 780 : 1100;
   useEffect(() => {
-    let active = true;
-    const id = window.setTimeout(async () => {
-      if (speakWord && word) {
-        try { await voice.narrateText({ file: `Pronounce${word.toUpperCase()}.wav`, text: word }); }
-        catch { /* The visible word still completes the demonstration. */ }
-      }
-      if (active) callback.current();
-    }, settle + 950);
-    return () => { active = false; window.clearTimeout(id); if (speakWord && word) voice.stop(); };
-  }, [settle, speakWord, word]);
+    const id = window.setTimeout(() => callback.current(), settle + 950);
+    return () => window.clearTimeout(id);
+  }, [settle]);
 
   return <div className="book1-demo" data-book1-demo={example.kind} aria-hidden="true">
     {example.kind === 'tap' && <motion.div className="book1-demo__tap" style={flatBox(example.box)}
